@@ -1,6 +1,12 @@
-"""Does a freshly installed riverwhy work? Run it in an empty environment, without the tests."""
+"""Does a freshly installed riverwhy work? Run it in an empty environment, without the tests.
+
+It loads no river map, because GitHub runs it too, and HydroSHEDS doesn't send its maps to GitHub's computers.
+The tests with the maps are `pytest -m network`.
+"""
 
 from importlib.metadata import version
+
+import gaugelink
 
 import riverwhy as rw
 
@@ -19,9 +25,11 @@ assert len(rw.stations(country="Poland")) > 1000 and len(rw.plants(near=(52.2, 2
 assert rw.add(rw.stations(country="Bulgaria").head()).plants.notna().all()
 assert "HydroSHEDS" in rw.citation()
 
-try:
-    rw.why((0.0, -30.0))
-except rw.PlaceError as error:  # the Atlantic: gaugelink is asked, but no map has to be loaded
-    print(error)
-else:
-    raise AssertionError("there is no river in the Atlantic")
+assert callable(gaugelink.place) and callable(gaugelink.regions.split)  # they find the river for a place of your own
+for wrong in ("no such station", (95.0, 10.0)):
+    try:
+        rw.why(wrong)
+    except rw.PlaceError as error:
+        print(error)
+    else:
+        raise AssertionError(f"{wrong} is no place on a river")
