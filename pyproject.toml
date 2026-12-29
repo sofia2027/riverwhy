@@ -1,0 +1,48 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "riverwhy"
+version = "0.1.0"
+description = "Why is this river dirty? Finds the wastewater plants, the people and the flow above any place on a river"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Sofia Lazar" }]
+keywords = ["water quality", "wastewater", "rivers", "HydroWASTE", "hydrology"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Science/Research",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: GIS",
+  "Topic :: Scientific/Engineering :: Hydrology",
+]
+dependencies = [
+  "gaugelink>=0.3,<0.4",  # the tables hold its numbers of the river pieces, so a new version has to be checked first
+  "numpy>=1.24",
+  "pandas>=2.0",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.urls]
+Homepage = "https://github.com/sofia2027/riverwhy"
+Source = "https://github.com/sofia2027/riverwhy"
+Documentation = "https://github.com/sofia2027/riverwhy#readme"
+Issues = "https://github.com/sofia2027/riverwhy/issues"
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/tools", "/benchmarks", "/CHANGELOG.md"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/riverwhy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
+markers = ["network: loads a real river map"]
+# When pandas or numpy will drop something that riverwhy uses, a test fails before users notice.
+filterwarnings = ["error:::riverwhy"]
