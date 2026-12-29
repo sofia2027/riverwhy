@@ -53,3 +53,24 @@ def plants() -> pd.DataFrame:
 
 def splits() -> pd.DataFrame:
     return pd.DataFrame([SPLIT])
+
+
+def stations() -> pd.DataFrame:
+    """One station at the top, one below the plants of the middle, one near the mouth and one on the side stream.
+
+    ``stem`` is the lowest piece of the river that a station is on: at every confluence the larger branch goes on.
+    """
+    rows = [("TOY:top", "TOY - TOP BRIDGE", "source", 0.2), ("TOY:mid", "TOY - BELOW TOWN", "middle", 1.0), ("TOY:mouth", "Toy at the mouth", "mouth", 1.0), ("TOY:side", "Side stream", "lower side", 1.0)]
+    river, stem = ["toy", "toy", "toy", ""], [BLOCK, BLOCK, BLOCK, BLOCK + 4]
+    return pd.DataFrame([{"id": i, "name": n, "country": "Toyland", "lat": 50 + k / 10, "lon": 10.0, "sure": "high", "site": k, "km_to_river": 0.1, "river": river[k], "stem": stem[k], **spot(p, a)} for k, (i, n, p, a) in enumerate(rows)])
+
+
+def values() -> pd.DataFrame:
+    rows = [(0, "ammonium", 0.05, 0.1, 50.0), (0, "nitrate", 1.0, 2.0, 60.0), (1, "ammonium", 1.2, 3.0, 97.4), (1, "phosphorus", 0.5, 0.9, 94.0), (1, "oxygen", 6.5, 3.0, 84.0),
+            (2, "ammonium", 0.06, 0.1, 55.0), (2, "nitrate", 6.0, 9.0, 97.0), (3, "ammonium", 0.04, 0.1, 40.0)]
+    return pd.DataFrame([{"station": s, "substance": n, "samples": 24, "middle": m, "worst": w, "from": 2015, "to": 2020, "rank": r} for s, n, m, w, r in rows])
+
+
+def pairs() -> pd.DataFrame:
+    rows = [(0, 1, 14.0, "ammonium", 0.05, 1.2), (1, 2, 10.0, "ammonium", 1.2, 0.06), (0, 2, 24.0, "nitrate", 1.0, 6.0)]
+    return pd.DataFrame([{"up": u, "down": d, "km": k, "substance": s, "same_years": 1, "from": 2016, "to": 2019, "samples_up": 20, "samples_down": 22, "middle_up": a, "middle_down": b} for u, d, k, s, a, b in rows])

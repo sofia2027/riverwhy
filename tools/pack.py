@@ -1,23 +1,23 @@
 """Last step of making the data: pack everything into the small tables that travel with the library.
 
-    python tools/pack.py <data folder> <HydroWASTE_v10.csv> <splits.csv of gaugelink> [people | rest]
+    python tools/pack.py <data folder> <HydroWASTE_v10.csv> <splits.csv of gaugelink> [people | flows | rest]
 
 The data folder has what the other steps leave there, see tools/README.md. All numbers of river
 pieces are those of gaugelink 0.3.
 """
 
 import lzma
-import re
 import sys
-import unicodedata
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from gaugelink import names as gaugelink_names
 
 OUT = Path(__file__).parents[1] / "src" / "riverwhy" / "data"
 REGIONS = ["africa", "europe", "siberia", "asia", "australasia", "south_america", "north_america", "arctic", "greenland"]  # in the order of their numbers
-STEP = 1.07  # people are kept as powers of this number
+PEOPLE_STEP = 1.07  # people are kept as powers of this number, in one byte
+FLOW_STEP, LEAST_FLOW = 1.08, 0.001  # and flow as powers of this one, from 0.001 m³/s
 NOT_RUNNING = ["Closed", "Decommissioned", "Non-Operational", "Projected", "Proposed", "Under Construction"]
 LEVELS = {"Primary": 1, "Secondary": 2, "Advanced": 3}
 SUBSTANCES = {"ammonium": ["NH4N", "TAN"], "phosphorus": ["TP"], "BOD": ["BOD5"], "nitrate": ["NO3N"], "oxygen": ["DO"]}
@@ -53,11 +53,22 @@ def people(data: Path) -> None:
         first = nets[region]["first"].to_numpy()
         mine = squares[squares.region == number]
         living = np.bincount(first[mine.piece.to_numpy()] - first.min(), weights=mine.who.to_numpy(float), minlength=len(first))
-        code = np.where(living < 0.5, 0, np.round(np.log(np.maximum(living, 1)) / np.log(STEP)) + 1)
+        code = np.where(living < 0.5, 0, np.round(np.log(np.maximum(living, 1)) / np.log(PEOPLE_STEP)) + 1)
         assert code.max() < 256 and len(np.unique(first)) == len(first) and first.min() == (number + 1) * 10_000_000
         (OUT / f"people_{region}.xz").write_bytes(lzma.compress(code.astype("u1").tobytes(), preset=9 | lzma.PRESET_EXTREME))
-        back = np.where(code == 0, 0, STEP ** (code - 1)).sum()
+        back = np.where(code == 0, 0, PEOPLE_STEP ** (code - 1)).sum()
         print(f"{region}: {len(first):,} pieces, {living.sum():,.0f} people, kept as {back:,.0f}", flush=True)
+
+
+def flows(data: Path) -> None:
+    """The average flow of every river piece, one byte per piece."""
+    for region in REGIONS:
+        net = pd.read_parquet(data / f"net_{region}.parquet", columns=["first", "flow"]).sort_values("first")
+        flow = net.flow.to_numpy()
+        code = np.where(flow < LEAST_FLOW / 2, 0, np.round(np.log(np.maximum(flow, LEAST_FLOW) / LEAST_FLOW) / np.log(FLOW_STEP)) + 1)
+        assert code.max() < 256
+        (OUT / f"flow_{region}.xz").write_bytes(lzma.compress(code.astype("u1").tobytes(), preset=9 | lzma.PRESET_EXTREME))
+        print(f"{region}: flow of {len(flow):,} pieces, up to {flow.max():,.0f} m³/s", flush=True)
 
 
 def plants(data: Path, hydrowaste: str) -> None:
@@ -86,12 +97,31 @@ def tidy(names: pd.Series) -> pd.Series:
     return names.str.replace(r"\s+", " ", regex=True).str.strip()
 
 
-def words(name) -> set:
-    """The words of a station's name that can be the name of a river."""
-    common = "river rio riviere fiume torrente rzeka creek near above below upstream downstream station bridge road pont ponte most weir confluence between from after before " \
-             "with aval amont the and per sur bei nad pod przy ujscie town city farm drift dam canal canale kanal county state highway"
-    plain = unicodedata.normalize("NFKD", str(name).casefold().replace("ł", "l").replace("ß", "ss"))
-    return {w for w in re.findall(r"[^\W\d_]{4,}", "".join(c for c in plain if not unicodedata.combining(c))) if w not in common.split()}
+def rivers_in(names: pd.Series, country: pd.Series) -> list[str]:
+    """The river in the name of a station: "LA SEINE A PARIS" is on the seine. "" if the name doesn't say it."""
+    names = names.fillna("")
+    found = pd.Series(gaugelink_names.read(np.full(len(names), ""), names.to_numpy(object)), names.index)
+    before = names.str.extract(r"^([^\d,(]{3,}?) - ")[0]  # in Poland and Italy a name is "river - place"
+    found = found.mask(country.isin(["Poland", "Italy"]) & before.notna(), before)
+    after = names.str.extract(r"(?i)\bon (?:the )?([^,(/]{3,})")[0]  # and in South Africa often "place on river"
+    found = found.mask((country == "South Africa") & after.notna(), after)
+    words = found.fillna("").map(gaugelink_names.plain).str.replace(r"rivier\b", "", regex=True).str.findall(r"[^\W\d_]{3,}(?![\w])")
+    common = {"river", "rio", "the", "and", "creek", "canal", "dam", "downstream", "upstream", "confluence"}
+    return [" ".join(w for w in own if w not in common) for own in words]
+
+
+def stems(data: Path, region: str) -> pd.Series:
+    """For every piece the lowest piece of its river. At a confluence, the branch with the most land goes on."""
+    net = pd.read_parquet(data / f"net_{region}.parquet", columns=["id", "down", "first", "upland"])
+    below = pd.Index(net.id).get_indexer(net.down)
+    largest = net.assign(below=below).sort_values(["below", "upland", "first"], ascending=[True, False, True]).drop_duplicates("below")
+    goes_on = np.zeros(len(net), bool)
+    goes_on[largest.index[largest.below >= 0]] = True
+    lowest = np.where(goes_on, below, np.arange(len(net)))
+    while (lowest[lowest] != lowest).any():
+        lowest = lowest[lowest]
+    first = net["first"].to_numpy()
+    return pd.Series(first[lowest], first)
 
 
 def stations(data: Path) -> None:
@@ -108,16 +138,14 @@ def stations(data: Path) -> None:
     long = pd.concat(long)
     world = world[world.index.isin(long.site)].sort_index()
     row = pd.Series(range(len(world)), world.index)
+    stem = pd.concat([stems(data, region) for region in world.region.unique()])[world.branch_first.astype(int)].to_numpy()
     write(pd.DataFrame({
         "id": world.index, "name": tidy(world.station_name), "country": world.country.replace(CODES), "lat": world.latitude.round(5), "lon": world.longitude.round(5),
         "sure": world["sure"], "site": pd.factorize(world.region + " " + world.site.astype(str))[0], "km_to_river": world.km_to_river.round(2), "first": world.branch_first.astype(int), "last": world.branch_last.astype(int), "km": world.km_to_mouth.round(2),
         "along": world.along.round(3), "flow": world.flow.round(3), "drains": world.drains_km2.round(1),
+        "stem": stem, "river": rivers_in(tidy(world.station_name), world.country.replace(CODES)),
     }), "stations.csv.xz")
     write(pd.DataFrame({"station": long.site.map(row), "substance": long.substance, "samples": long.n, "middle": long.mid.round(4), "worst": long.worst.round(4), "from": long["first"], "to": long["last"], "rank": long["rank"]}).sort_values(["station", "substance"]), "values.csv.xz")
-    pairs = pd.read_parquet(data / "pairs.parquet")
-    pairs = pairs[pairs.up.isin(row.index) & pairs.down.isin(row.index)]
-    same = [int(bool(words(a) & words(b))) for a, b in zip(pairs.station_name_u, pairs.station_name_d)]
-    write(pd.DataFrame({"up": pairs.up.map(row), "down": pairs.down.map(row), "km": pairs.km.round(2), "same": same, "substance": pairs.what, "from": pairs["first"], "to": pairs["last"], "samples_up": pairs.n_u, "samples_down": pairs.n_d, "middle_up": pairs.mid_u.round(4), "middle_down": pairs.mid_d.round(4)}).sort_values(["down", "km", "substance"]), "pairs.csv.xz")
     at = np.linspace(0, 100, 201)
     ranks = pd.DataFrame({"rank": at, **{s: np.percentile(long[long.substance == s].mid, 100 - at if s == "oxygen" else at).round(4) for s in SUBSTANCES}})
     ranks.to_csv(OUT / "ranks.csv", index=False, lineterminator="\n")
@@ -137,10 +165,12 @@ def splits(data: Path, file: str) -> None:
 
 
 if __name__ == "__main__":
-    folder, what = Path(sys.argv[1]), sys.argv[4:] or ["people", "rest"]
+    folder, what = Path(sys.argv[1]), sys.argv[4:] or ["people", "flows", "rest"]
     OUT.mkdir(parents=True, exist_ok=True)
     if "people" in what:
         people(folder)
+    if "flows" in what:
+        flows(folder)
     if "rest" in what:
         plants(folder, sys.argv[2])
         stations(folder)

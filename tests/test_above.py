@@ -101,3 +101,8 @@ def test_a_dry_river_is_all_wastewater(river):
     assert above.sums(dry).share == 1
     nothing = Spot(**{**toy.spot("brook"), "flow": 0.0})
     assert above.sums(nothing).share == 0
+
+
+def test_a_branch_has_a_name(river):
+    assert above.branch(Spot(**toy.spot("branch"))) == ("Branch", "Toy")
+    assert above.branch(Spot(**toy.spot("mouth"))) is None

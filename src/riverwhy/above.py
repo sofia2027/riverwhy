@@ -46,50 +46,66 @@ def points(spot: Spot) -> list[tuple[Spot, float]]:
     With each point comes the way from the place up to it, in km.
     """
     splits = tables.splits()
+    starts, starts_km = splits.starts.to_numpy(), splits.starts_km.to_numpy()
     found, todo = [], [(spot, 0.0)]
     while todo:
         here, up = todo.pop(0)
         if any(here == there for there, _ in found):
             continue
         found.append((here, up))
-        for s in splits[here.has_above(splits.starts, splits.starts_km)].itertuples():
-            point = Spot(int(s.first), int(s.last), s.km, s.along, s.flow, s.drains)
-            todo.append((point, up + s.starts_km - here.km))
+        for row in np.flatnonzero(here.has_above(starts, starts_km)):
+            s = splits.iloc[row]
+            point = Spot(int(s["first"]), int(s["last"]), float(s.km), float(s.along), float(s.flow), float(s.drains))
+            todo.append((point, up + float(s.starts_km) - here.km))
     return found
 
 
-def widest(spot: Spot) -> list[Spot]:
+def widest(found: list[tuple[Spot, float]]) -> list[Spot]:
     """The same points without those that lie above another one, so that nothing counts twice."""
-    found = [point for point, _ in points(spot)]
-    return [p for p in found if not any(q.has_above(p.first, p.km) for q in found)]
+    if len(found) == 1:
+        return [found[0][0]]
+    return [p for p, _ in found if not any(q.has_above(p.first, p.km) for q, _ in found)]
 
 
-def _rows(spot: Spot) -> tuple[np.ndarray, np.ndarray]:
-    """The plants above a place as rows of the table, and the way up to each of them in km."""
+def _rows(found: list[tuple[Spot, float]]) -> tuple[np.ndarray, np.ndarray]:
+    """The plants above some points as rows of the table, and the way up to each of them in km."""
     table = tables.plants()
     first, km = table["first"].to_numpy(), table["km"].to_numpy()
     rows, ways = [], []
-    for point, up in points(spot):
+    for point, up in found:
         a, b = np.searchsorted(first, [point.first, max(point.last, point.first + 1)])
         above = np.arange(a, b)[point.has_above(first[a:b], km[a:b])]
         rows.append(above)
         ways.append(up + km[above] - point.km)
     rows, ways = np.concatenate(rows), np.concatenate(ways)
     nearest = np.argsort(ways, kind="stable")
-    once = np.sort(np.unique(rows[nearest], return_index=True)[1])  # a plant that is above in two ways counts once
-    return rows[nearest][once], ways[nearest][once]
+    rows, ways = rows[nearest], ways[nearest]
+    if len(found) > 1:  # a plant that is above in two ways counts once
+        once = np.sort(np.unique(rows, return_index=True)[1])
+        rows, ways = rows[once], ways[once]
+    return rows, ways
 
 
 def plants(spot: Spot) -> pd.DataFrame:
     """The plants above a place, the nearest first. ``km_up`` is the way along the river."""
-    rows, ways = _rows(spot)
+    rows, ways = _rows(points(spot))
     return tables.plants().iloc[rows].assign(km_up=ways).reset_index(drop=True)
+
+
+def between(lower: Spot, upper: Spot) -> pd.DataFrame:
+    """The plants above the lower place that aren't above the upper one."""
+    table = plants(lower)
+    return table[~table.id.isin(plants(upper).id)]
 
 
 def people(spot: Spot) -> float:
     """How many people live on the land that drains to a place."""
+    return _people(widest(points(spot)))
+
+
+def _people(found: list[Spot]) -> float:
     count = 0.0
-    for point in widest(spot):
+    for point in found:
         block = point.first // tables.BLOCK * tables.BLOCK
         living = tables.people(block)
         a, b = point.first - block, point.last - block
@@ -104,7 +120,17 @@ def flow(spot: Spot) -> float:
     A branch of a river comes with all the water above its split, because the map doesn't say how
     the water divides. That is right for the share of wastewater, which is the same in all branches.
     """
-    return float(sum(point.flow for point in widest(spot)))
+    return float(sum(point.flow for point in widest(points(spot))))
+
+
+def branch(spot: Spot) -> tuple[str, str] | None:
+    """The names of the branch and of its river, for a place that gets water from a split above it."""
+    splits, found = tables.splits(), widest(points(spot))
+    for row in np.flatnonzero(spot.has_above(splits.starts.to_numpy(), splits.starts_km.to_numpy())):
+        s = splits.iloc[row]
+        if any(p.first == s["first"] and p.km == s.km for p in found):
+            return s.branch, s.river
+    return None
 
 
 @dataclass(frozen=True)
@@ -139,6 +165,8 @@ class Sums:
 
 def sums(spot: Spot) -> Sums:
     """The same as ``plants``, ``people`` and ``flow``, but only added up. Made for many places."""
-    rows, _ = _rows(spot)
+    found = points(spot)
+    (rows, _), wide = _rows(found), widest(found)
     table = tables.plants()
-    return Sums(len(rows), float(table.served.to_numpy()[rows].sum()), float(table.m3.to_numpy()[rows].sum()), people(spot), flow(spot))
+    served, m3 = table.served.to_numpy()[rows].sum(), table.m3.to_numpy()[rows].sum()
+    return Sums(len(rows), float(served), float(m3), _people(wide), float(sum(point.flow for point in wide)))

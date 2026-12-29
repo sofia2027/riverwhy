@@ -39,21 +39,26 @@ def stations(text: str | None = None, country: str | None = None, *, near=None, 
     """
     table = tables.stations()
     chosen, away = _choose(table, "stations", text, country, near, within)
-    values = tables.values()
+    found = measured(chosen)
+    if away is None:
+        found = found.sort_values("dirtier_than", ascending=False, kind="stable")
+    else:
+        found = found.assign(km_away=away.round(1).to_numpy())
+    return found.reset_index(drop=True)
+
+
+def measured(chosen: pd.Index) -> pd.DataFrame:
+    """Some rows of the table of stations with their middle values, for reading."""
+    table, values = tables.stations(), tables.values()
     values = values[values.station.isin(chosen)]
     wide = values.pivot(index="station", columns="substance", values="middle").reindex(index=chosen, columns=list(tables.SUBSTANCES))
     worst = values.sort_values("rank").drop_duplicates("station", keep="last").set_index("station").reindex(chosen)
     each = values.groupby("station")
-    found = pd.DataFrame({
+    return pd.DataFrame({
         "station": table.id[chosen], "name": table.name[chosen], "country": table.country[chosen], "lat": table.lat[chosen], "lon": table.lon[chosen],
         "dirtier_than": worst["rank"], "worst_in": worst.substance, **{name: wide[name] for name in tables.SUBSTANCES},
         "samples": each.samples.max().reindex(chosen), "from": each["from"].min().reindex(chosen), "to": each["to"].max().reindex(chosen),
-    })
-    if away is None:
-        found = found.sort_values("dirtier_than", ascending=False, kind="stable")
-    else:
-        found = found.assign(km_away=away.round(1))
-    return found.reset_index(drop=True)
+    }).reset_index(drop=True)
 
 
 def plants(text: str | None = None, country: str | None = None, *, near=None, within: float = 50) -> pd.DataFrame:

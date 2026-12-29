@@ -37,12 +37,19 @@ def test_pairs_go_down_the_river():
     assert (up["first"].to_numpy() // tables.BLOCK == down["first"].to_numpy() // tables.BLOCK).all()
 
 
-@pytest.mark.parametrize(("number", "at_least"), [(1, 1.3e9), (2, 0.9e9), (4, 3.5e9), (5, 0.3e9), (6, 0.3e9), (7, 0.5e9)])
-def test_the_people_of_a_region(number, at_least):
+# The map's own regions, with the people the United Nations count there in 2025. Asia goes from Turkey to Japan, and the
+# islands from Sumatra to New Zealand are "australasia": Indonesia 285, the Philippines 117 and Australia 27 million.
+@pytest.mark.parametrize(("number", "billions"), [(1, 1.54), (2, 1.13), (4, 4.0), (5, 0.45), (6, 0.44), (7, 0.61)])
+def test_the_people_of_a_region(number, billions):
     living = tables.people(number * tables.BLOCK)
-    assert at_least < living.sum() < 1.35 * at_least
+    assert living.sum() / 1e9 == pytest.approx(billions, rel=0.05)
     assert np.isfinite(living).all()
     assert (living >= 0).all()
+
+
+def test_nearly_everyone_lives_on_a_river():
+    together = sum(tables.people(number * tables.BLOCK).sum() for number in range(1, 10))
+    assert together / 1e9 == pytest.approx(8.19, rel=0.01)
 
 
 def test_splits_have_everything_a_branch_needs():
@@ -51,3 +58,13 @@ def test_splits_have_everything_a_branch_needs():
     assert splits.notna().all(axis=None)
     assert splits.along.between(0, 1).all()
     assert splits[splits.branch == "Waal"].flow.item() == pytest.approx(2354, abs=1)
+
+
+@pytest.mark.parametrize("number", [1, 2, 7])
+def test_the_flow_of_a_piece_is_that_of_the_map(number):
+    """The table of stations has the exact flow of their river pieces."""
+    s = tables.stations()
+    s = s[(s["first"] // tables.BLOCK == number) & (s["last"] > s["first"]) & (s.flow > 0.01)]
+    flow = tables.flows(number * tables.BLOCK)[s["first"] - number * tables.BLOCK]
+    assert len(tables.flows(number * tables.BLOCK)) == len(tables.people(number * tables.BLOCK))
+    assert np.abs(flow / s.flow - 1).max() < 0.045

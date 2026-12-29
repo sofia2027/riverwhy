@@ -28,7 +28,9 @@ SUBSTANCES = {
 }
 LEVELS = {1: "primary", 2: "secondary", 3: "advanced"}
 
-_STEP = 1.07  # the people of a river piece are kept as a power of this number, in one byte
+# The people and the average flow of a river piece are kept in one byte each, as a power of these numbers.
+_PEOPLE_STEP = 1.07
+_FLOW_STEP, _LEAST_FLOW = 1.08, 0.001
 
 
 @cache
@@ -49,7 +51,7 @@ def plants() -> pd.DataFrame:
 def stations() -> pd.DataFrame:
     """The measured stations of GRQA that are on a river. The index is what ``values`` and ``pairs`` point to."""
     table = pd.read_csv(DATA / "stations.csv.xz", keep_default_na=False, na_values=[""], dtype={"name": str})
-    return table.assign(name=table.name.fillna(""))
+    return table.assign(name=table.name.fillna(""), river=table.river.fillna(""))
 
 
 @cache
@@ -60,7 +62,11 @@ def values() -> pd.DataFrame:
 
 @cache
 def pairs() -> pd.DataFrame:
-    """Two neighbouring stations on a river, with their middle values in the years that both have."""
+    """Every station and the next one up its river, with their middle values.
+
+    With ``same_years`` 1 they are those of the years that both have, which are in ``from`` and ``to``.
+    With 0 they have none in common. Then each has all its samples, and the years are those of the upper one.
+    """
     return pd.read_csv(DATA / "pairs.csv.xz")
 
 
@@ -77,8 +83,34 @@ def ranks() -> pd.DataFrame:
 
 
 @cache
+def chances() -> pd.DataFrame:
+    """Of all stations with at least ``litres_from`` litres of river water a day for each person above: how many are dirty?"""
+    return pd.read_csv(DATA / "chances.csv")
+
+
+@cache
+def limits() -> pd.DataFrame:
+    """How much worse the water gets by chance: nine of ten steps without a plant in between are smaller.
+
+    ``other_years`` is the same for two stations that were measured in different years.
+    """
+    return pd.read_csv(DATA / "limits.csv").set_index("substance")
+
+
+@cache
 def people(block: int) -> np.ndarray:
     """The people on the land of every river piece of a region, in the order of gaugelink's numbers."""
+    code = _codes("people", block)
+    return np.where(code == 0, 0.0, _PEOPLE_STEP ** (code - 1))
+
+
+@cache
+def flows(block: int) -> np.ndarray:
+    """The average flow of every river piece of a region in m³/s, in the same order. It's exact to 4%."""
+    code = _codes("flow", block)
+    return np.where(code == 0, 0.0, _LEAST_FLOW * _FLOW_STEP ** (code - 1))
+
+
+def _codes(what: str, block: int) -> np.ndarray:
     region = REGIONS[block // BLOCK - 1]
-    code = np.frombuffer(lzma.decompress((DATA / f"people_{region}.xz").read_bytes()), "u1")
-    return np.where(code == 0, 0.0, _STEP ** (code.astype(float) - 1))
+    return np.frombuffer(lzma.decompress((DATA / f"{what}_{region}.xz").read_bytes()), "u1").astype(float)
