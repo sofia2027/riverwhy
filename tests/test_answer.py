@@ -231,6 +231,14 @@ def test_the_tables_go_to_a_file(river, tmp_path):
     assert pd.read_csv(tmp_path / "plants.csv").name.tolist() == ["Mid 2", "Mid", "Source"]
 
 
+def test_the_file_has_no_endless_decimals(river, tmp_path):
+    place = rw.why("TOY:mid")
+    place.to_csv(tmp_path / "plants.csv")
+    written = pd.read_csv(tmp_path / "plants.csv", dtype=str)
+    assert all(len(share.partition(".")[2]) <= 3 for share in written.share)
+    assert written.share.astype(float).tolist() == pytest.approx(place.plants.share.tolist(), abs=0.0005)
+
+
 def test_alike_stations_come_from_the_shipped_table():
     few, many = reasons.alike("ammonium", 500), reasons.alike("ammonium", float("inf"))
     assert few.of_100 > 25

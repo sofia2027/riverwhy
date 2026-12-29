@@ -148,7 +148,7 @@ class Why:
 
     def to_csv(self, path) -> None:
         """Write the plants above this place to a file that Excel opens as well."""
-        self.plants.to_csv(path, index=False, encoding="utf-8-sig")
+        self.plants.round({"share": 3}).to_csv(path, index=False, encoding="utf-8-sig")
 
     def __repr__(self) -> str:
         parts = [self._title(), self._how_dirty(), self._above(), self._where(), self._why(), "\n".join(f"Note: {n}" for n in self.notes),

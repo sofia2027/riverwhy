@@ -215,6 +215,17 @@ gives you a point on the other one.
 | `needed` | what the plants' water would have to hold to cause this, in mg/l. Raw wastewater has up to 75 of ammonium |
 | `sure` | how sure it is that the plants are the reason: `high`, `middle` or `low` |
 
+`add` gives your own table back, with these columns added:
+
+| column | meaning |
+|---|---|
+| `sure`, `why_sure` | how sure it is that this is the river of the place, and how it was found, or why there is none |
+| `km_to_river` | how far away that river is |
+| `land_km2`, `flow_m3s` | the land above, and the average flow |
+| `people`, `litres_per_person` | the people who live above, and the river water for each of them per day |
+| `plants`, `people_served` | the plants above, and the people on them |
+| `share` | of 100 litres in the river, how many come out of plants on an average day |
+
 ## How good is it?
 
 **Rivers with little water for each person above are the dirty ones.** Of 100 stations in each row, this many are among the dirtiest
