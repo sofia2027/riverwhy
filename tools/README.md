@@ -47,7 +47,7 @@ pip install -e ".[test]" pyarrow shapely waterneed
 These are the minutes on a laptop when the files are there. Several regions can run at the same time: `maps.py` and `people.py`
 take their names as well, such as `python tools/people.py build africa europe`.
 
-`python tools/pictures.py` draws the picture of the guide.
+`python tools/pictures.py build` draws the picture of the guide. It also needs geopandas, matplotlib and pillow.
 
 ## Decisions
 
