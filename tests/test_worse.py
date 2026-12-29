@@ -5,7 +5,7 @@ import pytest
 import toy
 
 import riverwhy as rw
-from riverwhy import finding, places, tables
+from riverwhy import finding, places, reasons, tables
 
 
 def test_where_plants_lie_in_between_and_the_water_gets_worse(river):
@@ -18,6 +18,48 @@ def test_where_plants_lie_in_between_and_the_water_gets_worse(river):
     assert r.dirtier_than > 90
     waste = 9547.2 / 86400
     assert r.share_added == pytest.approx(100 * waste / (6 + waste), abs=0.05)
+    assert r.people == 25_000
+    assert r.sure == "middle"  # the plants add 1.8% of the water
+
+
+def test_what_the_plants_water_would_have_to_hold(river):
+    """Mixing: the river's 0.05 mg/l and the plants' water make 1.2 mg/l together."""
+    r = rw.worse("Toyland").iloc[0]
+    waste = 9547.2 / 86400
+    assert (0.05 * 6 + r.needed * waste) / (6 + waste) == pytest.approx(1.2, abs=0.01)
+
+
+def test_plants_cannot_do_more_than_raw_wastewater(river, monkeypatch):
+    """For 3 mg/l their water would have to hold 163 mg/l. Raw wastewater has 75 at most."""
+    pairs = toy.pairs()
+    pairs.loc[0, "middle_down"] = 3.0
+    monkeypatch.setattr(tables, "pairs", lambda: pairs)
+    assert len(rw.worse("Toyland")) == 0
+    other = rw.worse("Toyland", by_plants=False)
+    assert other.station_below.tolist() == ["TOY:mid"]
+    assert other.needed[0] == pytest.approx(163, abs=1)
+    text = str(rw.why("TOY:mid"))
+    assert "To cause this, their water would have to hold 163 mg/l of ammonium." in text
+    assert "Even raw wastewater holds only 20 to 75, so something else adds to it." in text
+
+
+@pytest.mark.parametrize(("share", "sure"), [(0.005, "low"), (0.02, "middle"), (0.3, "high")])
+def test_the_more_water_the_plants_add_the_surer(river, monkeypatch, share, sure):
+    m3 = 6 * 86400 * share / (1 - share)
+    monkeypatch.setattr(tables, "plants", lambda: toy.plants().assign(m3=lambda t: t.m3 * m3 / 9547.2))
+    pairs = toy.pairs()
+    pairs.loc[0, "middle_down"] = 0.3
+    monkeypatch.setattr(tables, "pairs", lambda: pairs)
+    assert rw.worse("Toyland").sure.tolist() == [sure]
+
+
+@pytest.mark.parametrize(("substance", "part", "sure"), [
+    ("ammonium", 0.05, "high"), ("phosphorus", 0.01, "middle"), ("ammonium", 0.009, "low"),
+    ("BOD", 0.05, "middle"), ("nitrate", 0.01, "low"), ("oxygen", 0.001, "low"),
+])
+def test_other_substances_are_a_grade_less_sure(substance, part, sure):
+    """In the test with 20,000 stretches of river, plants explained fewer of their steps."""
+    assert reasons.how_sure(substance, part) == sure
 
 
 def test_a_small_step_is_left_out(river, monkeypatch):
@@ -34,9 +76,12 @@ def test_a_step_from_clean_to_still_clean_is_left_out(river, monkeypatch):
     assert len(rw.worse("Toyland")) == 0
 
 
-def test_a_step_without_a_plant_is_left_out(river, monkeypatch):
+def test_a_step_without_a_plant_is_on_the_other_list(river, monkeypatch):
     monkeypatch.setattr(tables, "plants", lambda: toy.plants().query("name == 'Low'").reset_index(drop=True))
     assert len(rw.worse("Toyland")) == 0
+    r = rw.worse("Toyland", by_plants=False).iloc[0]
+    assert (r.station_below, r.plants, r.largest_plant, r.people_served, r.share_added, r.people) == ("TOY:mid", 0, "", 0, 0.0, 25_000)
+    assert pd.isna(r.needed)
 
 
 def test_another_substance(river):

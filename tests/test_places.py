@@ -41,19 +41,22 @@ def test_a_name_that_nobody_has():
 
 
 class Maps:
-    """gaugelink with one river, and the average flow of its pieces."""
+    """gaugelink with one river, and the average flow of its pieces. ``shift`` moves all its numbers, as a new map would."""
 
-    def __init__(self, monkeypatch, **changes):
-        self.asked = []
+    def __init__(self, monkeypatch, shift=0, region="europe", **changes):
+        self.asked, self.shift, self.regions = [], shift, SimpleNamespace(split=lambda lat, lon: {region: np.arange(len(lat))} if region else {})
         self.row = {"river_id": 20_000_007, "river_lat": 50.25, "river_lon": 10.0, "km_to_river": 0.7, "km_to_mouth": 7.5, "drains_km2": 600.0, "sure": "middle",
                     "why": "no published area", "branch_first": 20_000_001, "branch_last": 20_000_004, **changes}
         monkeypatch.setattr(places, "_gaugelink", lambda: self)
         monkeypatch.setattr(tables, "flows", lambda block: np.array([10.0, 6.0, 2.0, 1.0, 3.0, 1.5, 0.5]))
         places.on_river.cache_clear()
 
-    def place(self, table):
-        self.asked.append(table.iloc[0].to_dict())
-        return pd.DataFrame([self.row])
+    def place(self, table, region):
+        self.asked += table[table.station_id.str.startswith("place")].to_dict("records")
+        known = tables.checks()
+        known = known[known.region == region].assign(river_id=1, km_to_river=0.0, km_to_mouth=1.0, drains_km2=1.0, sure="high", why="", branch_first=lambda t: t["first"], branch_last=lambda t: t["last"])
+        rows = [self.row if name.startswith("place") else known[known.lat == lat].iloc[0].to_dict() for name, lat in zip(table.station_id, table.latitude)]
+        return pd.DataFrame(rows).assign(branch_first=lambda t: t.branch_first + self.shift)
 
 
 def test_any_point_goes_to_its_river(monkeypatch):
@@ -132,3 +135,25 @@ def test_gaugelink_still_says_it_in_these_words():
     rivers = pytest.importorskip("gaugelink.rivers")
     gauge = SimpleNamespace(piece=1, km=0.27, km_to_end=80.0, larger_km=1.3, larger_by=281.0, drains=33.0, asked=0, agree=0, by_name=False)
     assert places.larger_river(rivers._judge_by_position(gauge)[1]) == "a river 281 times larger is 1.3 km away"
+
+
+def test_a_map_with_other_numbers_is_noticed(monkeypatch):
+    """The tables point to river pieces by gaugelink's numbers. With other numbers every answer would be wrong."""
+    Maps(monkeypatch, shift=3)
+    with pytest.raises(RuntimeError, match="newest riverwhy"):
+        places.find((50.25, 10.01))
+
+
+def test_a_place_on_no_map(monkeypatch):
+    Maps(monkeypatch, region=None)
+    with pytest.raises(rw.PlaceError, match="not on any of the river maps"):
+        places.find((0.0, 0.0))
+
+
+def test_every_map_has_points_to_check():
+    known = tables.checks()
+    assert set(known.region) == set(tables.REGIONS)
+    assert (known.groupby("region").size() == 3).all()
+    for region, rows in known.groupby("region"):
+        block = (tables.REGIONS.index(region) + 1) * tables.BLOCK
+        assert rows["first"].between(block, block + tables.BLOCK - 1).all()

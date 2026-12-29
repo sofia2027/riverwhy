@@ -218,6 +218,13 @@ class Why:
         if n:
             largest = s.plants.loc[s.plants.m3.idxmax()]
             lines.append(f"  In between, side rivers included: {n:,} {_s(n, 'plant')}, {'' if n == 1 else 'the largest is '}{places.readable(largest['name'])} ({many(largest.served)} people, {distance(largest.km_up + s.below_km)} up).{_live_there(s.people)}")
+            if s.needed is not None:
+                weak, strong = reasons.RAW[s.substance]
+                hold = f"To cause this, {'its' if n == 1 else 'their'} water would have to hold {many(s.needed) if s.needed >= 10 else short(s.needed)} mg/l of {s.substance}"
+                if s.needed <= strong:
+                    lines.append(f"  {hold} on an average day. Raw wastewater holds {weak} to {strong}, so {'it' if n == 1 else 'they'} can be the reason.")
+                else:
+                    lines.append(f"  {hold}. Even raw wastewater holds only {weak} to {strong}, so something else adds to it.")
         else:
             lines.append(f"  No plant is listed in between, side rivers included.{_live_there(s.people)}")
         if s.below_id is not None and s.below_km > 0:

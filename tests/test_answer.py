@@ -64,6 +64,7 @@ def test_it_shows_where_the_water_gets_worse(river):
     assert "14 km up, at Toy - Top Bridge, ammonium was 0.05 mg/l" in text
     assert "24 times as much" in text
     assert "In between, side rivers included: 3 plants, the largest is Mid (30,000 people, 7.0 km up). 25,000 people live there." in text
+    assert "To cause this, their water would have to hold 64 mg/l of ammonium on an average day. Raw wastewater holds 20 to 75, so they can be the reason." in text
 
 
 def test_water_that_does_not_get_worse(river):

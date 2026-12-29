@@ -71,6 +71,12 @@ def pairs() -> pd.DataFrame:
 
 
 @cache
+def checks() -> pd.DataFrame:
+    """Three points on large rivers of each map, with their numbers. A map with other numbers doesn't fit these tables."""
+    return pd.read_csv(DATA / "checks.csv")
+
+
+@cache
 def splits() -> pd.DataFrame:
     """Where a river divides: the point where the branch leaves, and where it starts on the map."""
     return pd.read_csv(DATA / "splits.csv")

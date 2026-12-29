@@ -16,6 +16,9 @@ LIKELY, UNLIKELY = 20, 5  # of 100 stations alike, how many are in the dirtiest 
 NEAR, PART = 100, 1 / 3  # stations on the same river: at most 100 km away, and with at least a third of the flow
 MOST_STEPS = 25
 
+#: What raw wastewater from towns holds in mg/l, from weak to strong. Henze and Comeau (2008), Wastewater Characterization.
+RAW = {"ammonium": (20, 75), "phosphorus": (6, 25), "BOD": (230, 560)}
+
 
 @dataclass(frozen=True)
 class Alike:
@@ -95,6 +98,7 @@ class Step:
     overall: float  #: how many times worse the place is than the upper station, all steps together
     plants: pd.DataFrame
     people: float
+    needed: float | None  #: what the water of these plants would have to hold in mg/l to make the whole difference
 
 
 def step(place: places.Place, water: pd.DataFrame) -> Step | None:
@@ -130,7 +134,8 @@ def _climb(place: places.Place, substance: str, value: float) -> Step | None:
     more = max(above.people(lower.spot) - above.people(up.spot), 0)
     return Step(substance, ids[up.station], places.readable(names[up.station]), round(found["total"], 3),
                 lower.name if lower.station is None else places.readable(names[lower.station]), None if lower.station is None else ids[lower.station], round(found["below_km"], 3),
-                found["there"], found["here"], found["times"], found["years"], found["same_years"], found["worse"], found["passed"], found["overall"], between, more)
+                found["there"], found["here"], found["times"], found["years"], found["same_years"], found["worse"], found["passed"], found["overall"], between, more,
+                needed(substance, found["there"], found["here"], added(between, lower.spot)))
 
 
 def _next(station: int, substance: str) -> dict | None:
@@ -201,8 +206,22 @@ def _can_be_the_same(station: int | None, other: int) -> bool:
     if station is None:
         return True
     table = tables.stations()
-    one, two = table.river[station], table.river[other]
-    return not one or not two or table.country[station] != table.country[other] or bool(set(one.split()) & set(two.split()))
+    one, two = name_words(table.river[station]), name_words(table.river[other])
+    return not one or not two or table.country[station] != table.country[other] or bool(one & two)
+
+
+def name_words(river: str) -> frozenset[str]:
+    """The words that make a river's name its own: without those for stream, small or north, in many languages."""
+    return frozenset(river.split()) - _COMMON
+
+
+_COMMON = frozenset("""
+    branch brook run fork stream channel ditch drain bayou swamp slough pond spring springs lake gulch valley hill road mill mile bridge weir dam outlet outflow inlet mouth
+    little big great grand north south east west middle upper lower old new red white black before after down above below with from water town
+    doplyw dopl kanal struga potok strumien rzeka zbiornik mlynowka jez row spod woda stara stary mala maly nowa nowy czarna biala
+    torrente arroyo fiume fosso fossa rio quebrada scolo roggia vallone canale canal ponte puente ponticello dietro monte valle strada via foce confluenza lago
+    ruisseau rau ruisseaux fleuve petit petite grande san santa santo saint los las bach graben alte neue spruit vlei kill row sampler cmnt
+""".split())
 
 
 def _ways_down(here: above.Spot, stem: int | None):
@@ -215,6 +234,31 @@ def _ways_down(here: above.Spot, stem: int | None):
         lies_above &= stem <= first
     for row in np.flatnonzero(lies_above):
         yield here.km - float(s.km.iloc[row]), int(s.starts.iloc[row]), float(s.starts_km.iloc[row])
+
+
+def added(between: pd.DataFrame, lower: above.Spot) -> float:
+    """The part of the river at the lower place that comes out of the plants in between, on an average day: 0 to 1."""
+    water = above.sums(lower)
+    return between.m3.sum() / 86400 / (water.flow + water.waste) if len(between) else 0.0
+
+
+def needed(substance: str, there: float, here: float, part: float) -> float | None:
+    """What the plants' water would have to hold to make the river as dirty as it is, in mg/l.
+
+    Simple mixing: the river comes with what it has at the upper place, and the plants add the rest.
+    For nitrate and oxygen this says nothing: they change on the way, without any plant.
+    """
+    return there + (here - there) / part if substance in RAW and part > 0 else None
+
+
+def how_sure(substance: str, part: float) -> str:
+    """How sure it is that the plants in between are the reason, by the part of the river that is their water.
+
+    benchmarks/what_explains.py counted how often such a step comes with plants, and how often without.
+    BOD, nitrate and oxygen change for many other reasons, so they are one grade less sure.
+    """
+    grade = int(part >= 0.01) + int(part >= 0.05) - int(substance not in ("ammonium", "phosphorus"))
+    return ("low", "middle", "high")[max(grade, 0)]
 
 
 def limit(substance: str, same_years: bool) -> float:

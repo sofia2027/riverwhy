@@ -11,16 +11,28 @@ from .finding import PlaceError, _choose
 ADDS = ["sure", "km_to_river", "land_km2", "flow_m3s", "people", "plants", "people_served", "share", "litres_per_person", "why_sure"]
 
 
-def worse(country: str | None = None, substance: str = "ammonium", *, near=None, within: float = 50) -> pd.DataFrame:
-    """Where does the water get clearly worse, with a wastewater plant in between? The largest steps first.
+def worse(country: str | None = None, substance: str = "ammonium", *, near=None, within: float = 50, by_plants: bool = True) -> pd.DataFrame:
+    """Which wastewater plants have clearly dirtier water below them than above? The surest first.
 
     country      a country in English
     substance    ammonium, phosphorus, BOD, nitrate or oxygen
     near         a place as (lat, lon), and ``within`` how many km around it
+    by_plants    False for the other places: the water gets clearly worse, and no listed plant explains it
 
-    Each row is a piece of river between two measured stations. ``above`` and ``below`` are their middle
-    values. They are from the same years, or ``same_years`` is False: then the years are those of the upper
-    station, and only larger steps count. A plant in between is a place to start looking, and no proof.
+    Each row is a stretch of river between two measured stations:
+
+    above, below          their middle values in mg/l, and ``times`` how many times worse the lower one is
+    same_years            True if both are from the same ``years``. If not, only larger steps count
+    plants                how many plants are in between, side rivers included, with the ``largest_plant``
+    share_added           of 100 litres in the river below, how many come out of these plants on an average day
+    needed                what the plants' water would have to hold to cause this, in mg/l. Raw wastewater
+                          holds up to 75 of ammonium, 25 of phosphorus and 560 of BOD, so more can't be
+    sure                  how sure it is that the plants are the reason, by the water that they add: high from 5
+                          of 100 litres on, middle from 1 on, low below. BOD, nitrate and oxygen are one
+                          grade lower. The guide says how often each is right
+    people                how many people live in between
+
+    It's a list of places to look at first, and no proof against any plant.
     """
     if substance not in tables.SUBSTANCES:
         raise ValueError(f"There's nothing for {substance!r}. The archive has {', '.join(tables.SUBSTANCES)}.")
@@ -34,19 +46,22 @@ def worse(country: str | None = None, substance: str = "ammonium", *, near=None,
     for p in pairs.to_dict("records"):
         up, down = places.at_station(p["up"]).spot, places.at_station(p["down"]).spot
         between = above.between(down, up)
-        if between.empty:
+        part = reasons.added(between, down)
+        needed = reasons.needed(substance, p["middle_up"], p["middle_down"], part)
+        if by_plants != (len(between) > 0 and (needed is None or needed <= reasons.RAW[substance][1])):
             continue
-        largest = between.loc[between.m3.idxmax()]
-        water = above.sums(down)
+        largest = between.loc[between.m3.idxmax()] if len(between) else None
         s, t = stations.loc[p["up"]], stations.loc[p["down"]]
         rows.append({
             "country": t.country, "substance": substance, "station_above": s.id, "name_above": s["name"], "station_below": t.id, "name_below": t["name"], "lat": t.lat, "lon": t.lon,
             "km": p["km"], "above": p["middle_up"], "below": p["middle_down"], "times": round(p["times"], 1), "dirtier_than": round(p["dirtier_than"], 1), "years": reasons.years(p["from"], p["to"]), "same_years": bool(p["same_years"]),
-            "plants": len(between), "largest_plant": largest["name"] or "Name not available", "people_served": int(largest.served), "treatment": tables.LEVELS.get(largest.level),
-            "share_added": round(100 * between.m3.sum() / 86400 / (water.flow + water.waste), 1),
+            "plants": len(between), "largest_plant": "" if largest is None else largest["name"] or "Name not available", "people_served": 0 if largest is None else int(largest.served),
+            "treatment": None if largest is None else tables.LEVELS.get(largest.level), "share_added": round(100 * part, 1), "needed": np.nan if needed is None else round(needed, 1),
+            "sure": reasons.how_sure(substance, part), "people": round(max(above.people(down) - above.people(up), 0)),
         })
-    columns = ["country", "substance", "station_above", "name_above", "station_below", "name_below", "lat", "lon", "km", "above", "below", "times", "dirtier_than", "years", "same_years", "plants", "largest_plant", "people_served", "treatment", "share_added"]
-    return pd.DataFrame(rows, columns=columns).sort_values("times", ascending=False, kind="stable", ignore_index=True)
+    columns = ["country", "substance", "station_above", "name_above", "station_below", "name_below", "lat", "lon", "km", "above", "below", "times", "dirtier_than", "years", "same_years", "plants", "largest_plant", "people_served", "treatment", "share_added", "needed", "sure", "people"]
+    table = pd.DataFrame(rows, columns=columns).sort_values("times", ascending=False, kind="stable")
+    return table.sort_values("sure", key=lambda s: s.map({"high": 0, "middle": 1, "low": 2}), kind="stable", ignore_index=True) if by_plants else table.reset_index(drop=True)
 
 
 def add(table: pd.DataFrame) -> pd.DataFrame:

@@ -70,8 +70,38 @@ def between_stations(places: pd.DataFrame) -> pd.DataFrame:
     print("Of 100 comparisons, how many rise by more than that? By the plant water that is added in between, in % of the river.")
     groups = pairs.groupby(["substance", pd.cut(pairs.added, ADDED, labels=["no plant", "up to 1%", "1 to 5%", "above 5%"])], observed=False)
     print((100 * groups.worse.mean()).round(0).unstack().loc[list(tables.SUBSTANCES)].astype(int).to_string())
-    print(groups.size().unstack().loc[list(tables.SUBSTANCES)].to_string())
+    print(groups.size().unstack().loc[list(tables.SUBSTANCES)].to_string(), "\n")
+    how_sure(pairs)
     return limits.reset_index()
+
+
+def how_sure(pairs: pd.DataFrame) -> None:
+    """How often are the plants really the reason for a step that they could explain?
+
+    Some stretches with a plant would have such a step without it as well. The stretches without a plant show
+    how many: each gets the plant water of the others at random, and then the same rule decides.
+    """
+    print("3. Of 100 stretches with plants, how many have a clear step that the plants can explain? By the water that they add.")
+    print("   So many would have one by chance as well, and the rest is due to the plants.")
+    chance, rows = np.random.default_rng(1), []
+    for substance, (_, strong) in reasons.RAW.items():
+        mine = pairs[pairs.substance == substance]
+        without = mine[mine.plants == 0]
+        for name, low, high in (("high: 5% or more", 5, 100), ("middle: 1 to 5%", 1, 5), ("low: below 1%", 0, 1)):
+            some = mine[(mine.plants > 0) & (mine.added >= low) & (mine.added < high)]
+            explained = (some.worse & (holds(some.middle_up, some.middle_down, some.added) <= strong)).to_numpy()
+            added = chance.choice(some.added.to_numpy(), (200, len(without)))
+            by_chance = (without.worse.to_numpy() & (holds(without.middle_up.to_numpy(), without.middle_down.to_numpy(), added) <= strong)).mean()
+            again = chance.choice(explained, (2000, len(explained))).mean(axis=1)
+            due = 100 * np.clip(1 - by_chance / np.r_[explained.mean(), again].clip(1e-9), 0, 1)
+            low5, high95 = np.percentile(due[1:], [5, 95])
+            rows.append((substance, name, len(some), explained.sum(), round(100 * explained.mean()), round(100 * by_chance), round(due[0]), f"{low5:.0f} to {high95:.0f}"))
+    print(pd.DataFrame(rows, columns=["substance", "sure", "stretches", "steps", "of 100", "by chance", "of 100 steps due to plants", "90% range"]).to_string(index=False))
+
+
+def holds(up, down, added):
+    """What the plants' water would have to hold, in mg/l."""
+    return up + (down - up) / np.maximum(added / 100, 1e-9)
 
 
 if __name__ == "__main__":

@@ -58,23 +58,35 @@ def on_river(lat: float, lon: float, river: str | None, area_km2: float | None) 
 
 def on_rivers(lats: list, lons: list, rivers: list | None = None, areas: list | None = None) -> list[Place | PlaceError]:
     """The same for many points in one go, so that each map is read only once. A point without a river gives the error."""
-    n = len(lats)
+    n, gaugelink = len(lats), _gaugelink()
     asked = pd.DataFrame({"station_id": [f"place {i}" for i in range(n)], "latitude": lats, "longitude": lons,
                           "river": rivers or [None] * n, "drainage_area_km2": pd.to_numeric(pd.Series(areas or [None] * n, dtype=object), errors="coerce").astype(float)})
-    table = _gaugelink().place(asked)
-    return [_on_piece(lat, lon, row) for lat, lon, row in zip(lats, lons, table.itertuples(index=False))]
+    found = [_nothing_there(lat, lon, "not on any of the river maps") for lat, lon in zip(lats, lons)]
+    for region, rows in gaugelink.regions.split(np.array(lats, float), np.array(lons, float)).items():
+        known = tables.checks()
+        known = known[known.region == region].reset_index(drop=True)
+        more = pd.DataFrame({"station_id": [f"check {i}" for i in known.index], "latitude": known.lat, "longitude": known.lon})
+        table = gaugelink.place(pd.concat([asked.iloc[rows], more], ignore_index=True), region)
+        if table.branch_first.iloc[len(rows):].tolist() != known["first"].tolist() or table.branch_last.iloc[len(rows):].tolist() != known["last"].tolist():
+            raise RuntimeError("The river map or gaugelink has changed since the tables of riverwhy were made, so its answers would be wrong. Please install the newest riverwhy.")
+        for i, row in zip(rows, table.itertuples(index=False)):
+            found[i] = _on_piece(lats[i], lons[i], row)
+    return found
 
 
 def _on_piece(lat: float, lon: float, found) -> Place | PlaceError:
-    name = f"{lat:g}, {lon:g}"
     if found.sure == "none":
-        return PlaceError(f"There's no river for the place {name}: {found.why}. Please check that the first number is the latitude.")
+        return _nothing_there(lat, lon, found.why)
     first, last = int(found.branch_first), int(found.branch_last)
     block = first // tables.BLOCK * tables.BLOCK
     flow = 0.0 if first == last else float(tables.flows(block)[first - block])  # a bit that the map is missing has no flow of its own
     # Where the point lies on its piece isn't known here, so half of the people on that piece count.
     spot = Spot(first, last, float(found.km_to_mouth), 0.5, flow, float(found.drains_km2))
-    return Place(name, lat, lon, spot, found.sure, float(found.km_to_river), why=found.why)
+    return Place(f"{lat:g}, {lon:g}", lat, lon, spot, found.sure, float(found.km_to_river), why=found.why)
+
+
+def _nothing_there(lat: float, lon: float, why: str) -> PlaceError:
+    return PlaceError(f"There's no river for the place {lat:g}, {lon:g}: {why}. Please check that the first number is the latitude.")
 
 
 def larger_river(why: str) -> str:

@@ -117,7 +117,7 @@ def test_a_side_stream_is_not_the_same_river(river, monkeypatch):
 
 def test_a_station_named_after_another_river_is_left_out(river, monkeypatch):
     """Small streams aren't on the map, so their stations can end up on the river next to them."""
-    wrong, foreign = on("middle", 0.5, "wrong", river="brook", stem=toy.BLOCK), on("middle", 0.4, "foreign", river="jouet", stem=toy.BLOCK, country="Elsewhere")
+    wrong, foreign = on("middle", 0.5, "wrong", river="potok jeuk", stem=toy.BLOCK), on("middle", 0.4, "foreign", river="jouet", stem=toy.BLOCK, country="Elsewhere")
     unknown = on("middle", 0.3, "unknown", stem=toy.BLOCK)
     with_stations(monkeypatch, wrong, foreign, unknown)
     assert rw.why("TOY:mid").stations.query("side == 'above'").station.tolist() == ["TOY:foreign", "TOY:unknown", "TOY:top"]
