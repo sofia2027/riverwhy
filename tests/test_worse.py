@@ -14,7 +14,7 @@ def test_where_plants_lie_in_between_and_the_water_gets_worse(river):
     r = table.iloc[0]
     assert (r.station_below, r.name_below, r.country, r.km) == ("TOY:mid", "TOY - BELOW TOWN", "Toyland", 14.0)
     assert (r.substance, r.above, r.below, r.times, r.years) == ("ammonium", 0.05, 1.2, pytest.approx(24), "2016 to 2019")
-    assert (r.plants, r.largest_plant, r.people_served) == (3, "Mid", 3000)
+    assert (r.plants, r.largest_plant, r.people_served) == (3, "Mid", 30_000)
     assert r.dirtier_than > 90
     waste = 9547.2 / 86400
     assert r.share_added == pytest.approx(100 * waste / (6 + waste), abs=0.05)
@@ -55,9 +55,9 @@ def test_a_table_of_stations(river):
     table = rw.add(given)
     assert table.index.tolist() == [7, 9]
     assert table.columns.tolist() == ["station", "mine", "sure", "km_to_river", "land_km2", "flow_m3s", "people", "plants", "people_served", "share", "litres_per_person", "why_sure"]
-    assert table.people.tolist() == [2600, 3000]
+    assert table.people.tolist() == [26_000, 30_000]
     assert table.plants.tolist() == [3, 1]
-    assert table.people_served.tolist() == [3700, 1500]
+    assert table.people_served.tolist() == [37_000, 15_000]
     assert table.share.iloc[0] == pytest.approx(rw.why("TOY:mid").share, abs=0.05)
     assert given.columns.tolist() == ["station", "mine"]
 
@@ -74,7 +74,7 @@ def test_a_table_of_places(river, monkeypatch):
     table = rw.add(pd.DataFrame({"Latitude": [50.0, 0.0], "Longitude": [10.0, 0.0]}))
     assert asked == [([50.0, 0.0], [10.0, 0.0], None, None)]
     assert table.sure.tolist() == ["high", "none"]
-    assert table.people.tolist()[0] == 2600
+    assert table.people.tolist()[0] == 26_000
     assert table.why_sure.tolist() == ["270 m from the river", "There's no river for the place 0, 0: sea."]
     assert pd.isna(table.people[1])
 

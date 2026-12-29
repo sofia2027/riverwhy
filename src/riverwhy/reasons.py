@@ -58,7 +58,7 @@ def words(reason: str, found: Alike | None, water: pd.DataFrame, people: float) 
             return ["This water isn't among the dirtiest tenth of all measured stations, but it isn't clean either."]
         return ["This water isn't dirty compared with other measured stations."]
     if reason == "nitrate":
-        return ["Only nitrate is high here. People and plants explain little of that:", "in most places it comes from fertilised fields, which riverwhy doesn't look at."]
+        return ["Only nitrate is among the dirtiest tenth here. People and plants explain little of that:", "in most places it comes from fertilised fields, which riverwhy doesn't look at."]
     like = "where nobody lives above" if people < 0.5 else "with about as much water for each person"
     count = f"Of 100 stations {like}, {found.of_100} are {_tenth(found.substance)}. Normal is 10."
     if reason == "not measured":
@@ -91,7 +91,8 @@ class Step:
     years: str
     same_years: bool
     worse: bool
-    passed: int  #: how many stations are in between that are just as dirty
+    passed: int  #: how many stations are in between, with no clear step to the next one
+    overall: float  #: how many times worse the place is than the upper station, all steps together
     plants: pd.DataFrame
     people: float
 
@@ -108,7 +109,7 @@ def step(place: places.Place, water: pd.DataFrame) -> Step | None:
 
 
 def _climb(place: places.Place, substance: str, value: float) -> Step | None:
-    down, km, passed, found = place, 0.0, 0, None
+    down, km, passed, overall, found = place, 0.0, 0, 1.0, None
     while passed < MOST_STEPS:
         link = _own_next(place, substance, value) if down.station is None else _next(down.station, substance)
         if link is None:
@@ -116,8 +117,8 @@ def _climb(place: places.Place, substance: str, value: float) -> Step | None:
         up = places.at_station(link["up"])
         worse = bool(link["times"] >= limit(substance, link["same_years"]))
         found = {**link, "place": up, "below": down, "below_km": km, "worse": worse, "passed": passed + (not worse)}
-        km += link["km"]
-        found["total"] = km
+        km, overall = km + link["km"], overall * link["times"]
+        found["total"], found["overall"] = km, overall
         if worse:
             break
         down, passed = up, passed + 1
@@ -129,7 +130,7 @@ def _climb(place: places.Place, substance: str, value: float) -> Step | None:
     more = max(above.people(lower.spot) - above.people(up.spot), 0)
     return Step(substance, ids[up.station], places.readable(names[up.station]), round(found["total"], 3),
                 lower.name if lower.station is None else places.readable(names[lower.station]), None if lower.station is None else ids[lower.station], round(found["below_km"], 3),
-                found["there"], found["here"], found["times"], found["years"], found["same_years"], found["worse"], found["passed"], between, more)
+                found["there"], found["here"], found["times"], found["years"], found["same_years"], found["worse"], found["passed"], found["overall"], between, more)
 
 
 def _next(station: int, substance: str) -> dict | None:

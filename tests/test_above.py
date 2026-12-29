@@ -33,12 +33,12 @@ def test_the_distance_is_measured_along_the_river(river):
 
 
 def test_people_above(river):
-    assert above.people(Spot(**toy.spot("mouth"))) == 1000 + 2000 + 500 + 100 + 3000
-    assert above.people(Spot(**toy.spot("brook"))) == 100
+    assert above.people(Spot(**toy.spot("mouth"))) == 10_000 + 20_000 + 5_000 + 1_000 + 30_000
+    assert above.people(Spot(**toy.spot("brook"))) == 1_000
 
 
 def test_of_the_people_on_its_own_piece_only_those_further_up_count(river):
-    assert above.people(Spot(**toy.spot("middle", 0.25))) == 0.25 * 2000 + 500 + 100
+    assert above.people(Spot(**toy.spot("middle", 0.25))) == 0.25 * 20_000 + 5_000 + 1_000
 
 
 def test_a_branch_gets_what_lies_above_the_split(river):
@@ -46,7 +46,7 @@ def test_a_branch_gets_what_lies_above_the_split(river):
     assert names("branch") == ["Mid", "Source"]
     found = above.plants(Spot(**toy.spot("branch"))).set_index("name").km_up
     assert found.to_dict() == pytest.approx({"Mid": 12.0 + 3.0, "Source": 12.0 + 8.5})
-    assert above.people(Spot(**toy.spot("branch"))) == pytest.approx(400 + 0.6 * 2000 + 500 + 100)
+    assert above.people(Spot(**toy.spot("branch"))) == pytest.approx(4_000 + 0.6 * 20_000 + 5_000 + 1_000)
 
 
 def test_the_water_of_a_branch_comes_with_the_river_above_the_split(river):
@@ -56,7 +56,7 @@ def test_the_water_of_a_branch_comes_with_the_river_above_the_split(river):
 
 def test_a_place_above_the_split_gets_nothing_from_the_branch(river):
     assert names("middle", 0.5) == ["Mid", "Source"]
-    assert above.people(Spot(**toy.spot("source"))) == 500
+    assert above.people(Spot(**toy.spot("source"))) == 5_000
 
 
 def test_below_a_split_whose_branch_comes_back_nothing_counts_twice(river, monkeypatch):
@@ -64,7 +64,7 @@ def test_below_a_split_whose_branch_comes_back_nothing_counts_twice(river, monke
     back = toy.splits().assign(starts=toy.BLOCK + 5, starts_km=23.0)
     monkeypatch.setattr(above.tables, "splits", lambda: back)
     assert names("mouth") == ["Low", "Mid 2", "Mid", "Side", "Source"]
-    assert above.people(Spot(**toy.spot("mouth"))) == 6600
+    assert above.people(Spot(**toy.spot("mouth"))) == 66_000
     assert above.flow(Spot(**toy.spot("mouth"))) == pytest.approx(10.0)
     assert names("lower side") == ["Side", "Mid", "Source"]
 
@@ -81,11 +81,11 @@ def test_the_sums_are_those_of_the_table(river, piece):
 
 
 def test_share_and_litres_of_a_place(river):
-    """Below the middle: 9547.2 m³ a day from three plants, 6 m³/s of river, 2,600 people."""
+    """Below the middle: 9547.2 m³ a day from three plants, 6 m³/s of river, plants for 37,000 people."""
     sums = above.sums(Spot(**toy.spot("middle")))
     waste = (8640 + 864 + 43.2) / 86400
     assert sums.share == pytest.approx(waste / (6 + waste))
-    assert sums.litres_per_person == pytest.approx((6 + waste) * 86400 * 1000 / 2600)
+    assert sums.litres_per_person == pytest.approx((6 + waste) * 86400 * 1000 / 37_000)
 
 
 def test_nobody_and_nothing_above(river, monkeypatch):

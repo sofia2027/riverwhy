@@ -89,8 +89,13 @@ def readable(name: str) -> str:
         return "Name not available"
     if name != name.upper() or not any(c.isalpha() for c in name):
         return name
-    words = [w.lower() if w.lower() in _SMALL and i else w if any(c.isdigit() for c in w) else re.sub(r"[^\W\d_]+", lambda part: part[0].capitalize(), w) for i, w in enumerate(name.split(" "))]
+    words = [w.lower() if w.lower() in _SMALL and i else w if any(c.isdigit() for c in w) or _short_form(w) else re.sub(r"[^\W\d_]+", lambda part: part[0].capitalize(), w) for i, w in enumerate(name.split(" "))]
     return re.sub(r"(?<=[^\W\d_]['’])S\b", "s", " ".join(words))
+
+
+def _short_form(word: str) -> bool:
+    """DWJ and WWTP are no words: they have no vowel. ST is one, for Saint."""
+    return word.isalpha() and len(word) > 2 and not set("AEIOUYÀÁÂÃÄÅÆÈÉÊËÌÍÎÏÒÓÔÕÖØŒÙÚÛÜÝ") & set(word)
 
 
 def _which(text: str) -> int:

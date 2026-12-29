@@ -159,8 +159,13 @@ class Sums:
 
     @property
     def litres_per_person(self) -> float:
-        """How much river water there is for each person who lives above, in litres per day."""
-        return (self.waste + self.flow) * 86.4e6 / self.people if self.people else float("inf")
+        """How much river water there is for each person above, in litres per day.
+
+        These are the people who live above, or those on the plants above if the list has more of them.
+        Then a plant cleans the water of people who live elsewhere, but it comes out here.
+        """
+        people = max(self.people, self.served)
+        return (self.waste + self.flow) * 86.4e6 / people if people else float("inf")
 
 
 def sums(spot: Spot) -> Sums:

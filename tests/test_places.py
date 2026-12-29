@@ -104,7 +104,7 @@ def test_capitals_are_made_readable(name):
     assert places.readable(name) == "Bystrzyca - Sobianowice"
 
 
-@pytest.mark.parametrize(("name", "shown"), [("Rhône à Arles", "Rhône à Arles"), ("S2H005Q01 Lubisi Dam", "S2H005Q01 Lubisi Dam"), ("LUBLIN UL ROSLINNA", "Lublin ul Roslinna"), ("AT UITENHAGE/NIVENS BRIDGE", "At Uitenhage/Nivens Bridge"), ("ŁÓDŹ-LUBLINEK", "Łódź-Lublinek"), ("KING'S LYNN", "King's Lynn"), ("", "Name not available")])
+@pytest.mark.parametrize(("name", "shown"), [("Rhône à Arles", "Rhône à Arles"), ("S2H005Q01 Lubisi Dam", "S2H005Q01 Lubisi Dam"), ("LUBLIN UL ROSLINNA", "Lublin ul Roslinna"), ("AT UITENHAGE/NIVENS BRIDGE", "At Uitenhage/Nivens Bridge"), ("ŁÓDŹ-LUBLINEK", "Łódź-Lublinek"), ("KING'S LYNN", "King's Lynn"), ("DWJ 30 JUKSKEI", "DWJ 30 Jukskei"), ("", "Name not available")])
 def test_other_names_stay(name, shown):
     assert places.readable(name) == shown
 

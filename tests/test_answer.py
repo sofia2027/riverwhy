@@ -10,17 +10,17 @@ from riverwhy import reasons, tables
 
 @pytest.fixture
 def crowded(river, monkeypatch):
-    """The same river with a thousand times as many people."""
-    monkeypatch.setattr(tables, "people", lambda block: toy.people() * 1000)
+    """The same river with a hundred times as many people."""
+    monkeypatch.setattr(tables, "people", lambda block: toy.people() * 100)
 
 
 def test_the_facts_of_a_station(river):
     a = rw.why("TOY:mid")
     assert (a.name, a.lat, a.lon, a.sure) == ("Toy - below Town, Toyland", 50.1, 10.0, "high")
-    assert (a.flow, a.land_km2, a.people, a.served, a.without_plant) == (6.0, 600.0, 2600, 3700, 0)
+    assert (a.flow, a.land_km2, a.people, a.served, a.without_plant) == (6.0, 600.0, 26_000, 37_000, 0)
     waste = 9547.2 / 86400
     assert a.share == pytest.approx(100 * waste / (6 + waste))
-    assert a.litres_per_person == pytest.approx((6 + waste) * 86.4e6 / 2600)
+    assert a.litres_per_person == pytest.approx((6 + waste) * 86.4e6 / 37_000)  # more people are on the plants than live above
 
 
 def test_the_plants_above_with_their_part_of_the_river(river):
@@ -32,8 +32,8 @@ def test_the_plants_above_with_their_part_of_the_river(river):
 
 
 def test_people_without_a_plant(river):
-    assert rw.why("TOY:mouth").without_plant == 600  # 6,600 live there, plants for 6,000
-    assert rw.why("TOY:top").without_plant == 100
+    assert rw.why("TOY:mouth").without_plant == 6_000  # 66,000 live there, plants for 60,000
+    assert rw.why("TOY:top").without_plant == 1_000
 
 
 def test_what_was_measured(river):
@@ -63,14 +63,20 @@ def test_it_shows_where_the_water_gets_worse(river):
     assert "Where does it get worse?" in text
     assert "14 km up, at Toy - Top Bridge, ammonium was 0.05 mg/l" in text
     assert "24 times as much" in text
-    assert "In between: 3 plants" in text
-    assert "Mid" in text.split("In between")[1]
+    assert "In between, side rivers included: 3 plants, the largest is Mid (30,000 people, 7.0 km up). 25,000 people live there." in text
 
 
 def test_water_that_does_not_get_worse(river):
     text = str(rw.why("TOY:mouth"))
     assert "Where does it get worse?" in text  # for nitrate, which is high here
     assert "nitrate was 1 mg/l" in text
+
+
+def test_the_very_dirtiest(river, monkeypatch):
+    values = toy.values()
+    values.loc[(values.station == 1) & (values.substance == "ammonium"), "rank"] = 99.9
+    monkeypatch.setattr(tables, "values", lambda: values)
+    assert "one of the dirtiest of all stations" in str(rw.why("TOY:mid"))
 
 
 def test_people_explain_a_dirty_crowded_river(crowded):
@@ -80,7 +86,48 @@ def test_people_explain_a_dirty_crowded_river(crowded):
     assert "are among the dirtiest tenth for ammonium" in str(a)
 
 
-def test_people_do_not_explain_a_dirty_empty_river(river):
+def test_the_larger_number_of_people_counts(river, crowded):
+    """Of a plant in another valley, or in a town that the map puts elsewhere, the people live elsewhere, but their water is here."""
+    assert "For each person who lives above, the river has" in str(rw.why("TOY:mid"))
+
+
+def test_people_on_plants_count_if_they_are_more(river):
+    assert "For each person on these plants, the river has 14,000 litres" in str(rw.why("TOY:mid"))
+
+
+def test_a_river_of_plant_water(river, monkeypatch):
+    plants = toy.plants().assign(m3=lambda t: t.m3 * 50, served=lambda t: t.served * 50)
+    monkeypatch.setattr(tables, "plants", lambda: plants)
+    text = str(rw.why("TOY:mid"))
+    assert "48 of every 100 litres" in text
+    assert "how well the plants clean decides how clean the river is" in text
+
+
+def test_most_people_without_a_plant(crowded):
+    text = str(rw.why("TOY:mid"))
+    assert "More than half of the people above aren't on a listed plant" in text
+    assert "how well the plants clean" not in text
+
+
+def test_a_plant_with_too_few_people_for_its_water(crowded, monkeypatch):
+    """Some numbers of people are estimates that don't fit the water of the plant. Then riverwhy doesn't count who has no plant."""
+    plants = toy.plants()
+    plants.loc[plants.name == "Mid", "served"] = 100
+    monkeypatch.setattr(tables, "plants", lambda: plants)
+    a = rw.why("TOY:mid")
+    assert any("Mid" in n and "more than 1,000 litres" in n for n in a.notes)
+    assert "aren't on a listed plant" not in str(a)
+
+
+def test_the_average_day_is_explained(river):
+    assert "The average day has the natural flow of 1971 to 2000" in str(rw.why("TOY:mid"))
+    assert "natural flow" not in str(rw.why("TOY:mid", flow=0.5))
+
+
+def test_people_do_not_explain_a_dirty_empty_river(river, monkeypatch):
+    plants = toy.plants().assign(m3=lambda t: t.m3 / 100, served=lambda t: t.served / 100)
+    monkeypatch.setattr(tables, "plants", lambda: plants)
+    monkeypatch.setattr(tables, "people", lambda block: toy.people() / 100)
     a = rw.why("TOY:mid")
     assert a.litres_per_person > 100_000
     assert a.reason == "not people"

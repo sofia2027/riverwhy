@@ -65,7 +65,37 @@ def test_no_step_at_all(dirty_mouth):
     dirty_mouth.loc[dirty_mouth.substance == "nitrate", "down"] = -1
     step = reasons.step(places.find("TOY:mouth"), rw.why("TOY:mouth").water)
     assert (step.worse, step.passed, step.km) == (False, 2, 24.0)
-    assert "about as high" in str(rw.why("TOY:mouth"))
+    assert "At both stations up the river, as far as Toy - Top Bridge (24 km up), ammonium is about as high." in str(rw.why("TOY:mouth"))
+
+
+def test_only_one_station_above(dirty_mouth):
+    dirty_mouth.loc[dirty_mouth.up == 0, "down"] = -1
+    assert "At the next station up the river, Toy - below Town (10 km up), ammonium is about as high." in str(rw.why("TOY:mouth"))
+
+
+def test_a_common_difference_is_no_proof(dirty_mouth):
+    """Twice as much ammonium is less than the 2.25 times that one in ten steps has without any plant."""
+    dirty_mouth.loc[dirty_mouth.up == 0, "down"] = -1
+    dirty_mouth.loc[dirty_mouth.up == 1, "middle_up"] = 0.65
+    text = str(rw.why("TOY:mouth"))
+    assert "At the next station up the river, Toy - below Town (10 km up), ammonium was 0.65 mg/l in the same years" in text
+    assert "Here it was 1.3, 2 times as much." in text
+    assert "Such a difference is common between two stations" in text
+    assert "about as high" not in text
+
+
+def test_it_rises_little_by_little(dirty_mouth):
+    dirty_mouth.loc[dirty_mouth.substance == "nitrate", "down"] = -1
+    dirty_mouth.loc[dirty_mouth.up == 1, "middle_up"] = 0.65
+    dirty_mouth.loc[dirty_mouth.down == 1, "middle_up"] = 0.6
+    text = str(rw.why("TOY:mouth"))
+    assert "From Toy - Top Bridge (24 km up) to here, ammonium rises to 4 times as much. It does so little by little over 2 stations, and no step stands out." in text
+
+
+def test_it_is_even_higher_further_up(dirty_mouth):
+    dirty_mouth.loc[dirty_mouth.substance == "nitrate", "down"] = -1
+    dirty_mouth.loc[dirty_mouth.down == 1, "middle_up"] = 5.0
+    assert "At Toy - Top Bridge (24 km up) ammonium is even higher. So the reason lies further up." in str(rw.why("TOY:mouth"))
 
 
 def on(piece: str, along: float, name: str, **more) -> pd.DataFrame:

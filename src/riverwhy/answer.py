@@ -11,6 +11,7 @@ from . import above, flows, places, reasons, tables
 from .finding import _described
 
 SMALL_LAND = 100  # km². Above smaller streams the number of people is rough
+TOO_MUCH = 1000  # litres a day for each person on a plant. 1 plant in 40 has more. Half of them have less than 210
 
 
 def why(place, *, river: str | None = None, area_km2: float | None = None, measured: dict | None = None, flow=None, date=None) -> Why:
@@ -69,9 +70,10 @@ class Why:
     land_km2, flow      the land above it, and the average flow in m³/s
     people              how many people live above it
     served              how many people the plants above it serve, as HydroWASTE lists them
-    without_plant       the people above who aren't on a listed plant
+    without_plant       the people above who aren't on a listed plant, or None if the list has too few people for a plant
     share               of 100 litres in the river, how many come out of plants on an average day
-    litres_per_person   the river's water on an average day for each person who lives above
+    litres_per_person   the river's water on an average day for each person who lives above, or for each one on
+                        the plants above if the list has more of them
     plants              the plants above, the nearest first
     water               what was measured here, the worst first
     stations            measured stations on the same river, above and below
@@ -87,13 +89,14 @@ class Why:
         sums = self._sums = above.sums(place.spot)
         self.land_km2, self.flow = place.spot.drains, sums.flow
         self.people, self.served = int(round(sums.people)), int(round(sums.served))
-        self.without_plant = max(self.people - self.served, 0)
         self.share, self.litres_per_person = 100 * sums.share, sums.litres_per_person
         self.water = water.sort_values("dirtier_than", ascending=False, kind="stable").reset_index(drop=True)
         found = above.plants(place.spot)
         self._sea = found.name[found.sea == 1].tolist()
         self.plants = _described(found).assign(share=found.m3 / 86400 / max(sums.flow + sums.waste, 1e-9) * 100)
         self.plants.insert(3, "km_up", found.km_up.round(1))
+        self._odd = found.name[(1000 * found.m3 > TOO_MUCH * found.served) & (found.m3 >= found.m3.sum() / 10)].tolist()
+        self.without_plant = None if self._odd else max(self.people - self.served, 0)
         self.reason, self._alike = reasons.judge(self.water, self.litres_per_person)
         self._branch = above.branch(place.spot)
         self.flow_that_day = flow
@@ -179,8 +182,9 @@ class Why:
             lines.append("  No wastewater plant is listed there.")
         if self.without_plant and n:
             lines.append(f"  {many(self.without_plant)} people above aren't on a listed plant.")
-        if self.people:
-            lines.append(f"  For each person who lives above, the river has {many(self.litres_per_person, 2)} litres of water on an average day.")
+        if self.people or self.served:
+            who = "who lives above" if self.people >= self.served else "on this plant" if n == 1 else "on these plants"
+            lines.append(f"  For each person {who}, the river has {many(self.litres_per_person, 2)} litres of water on an average day.")
         lines += self._that_day()
         return "\n".join(lines)
 
@@ -200,28 +204,48 @@ class Why:
         if s is None:
             return ""
         what, up = "Where does it get worse?", f"{s.name} ({distance(s.km)} up)"
-        if not s.worse:
-            stations = "At the next station up the river" if s.passed == 1 else f"At all {s.passed} stations up the river"
-            return f"{what}\n  {stations}, as far as {up}, {s.substance} is about as {'low' if s.substance == 'oxygen' else 'high'}. So the reason lies further up."
         much = _times(s.times, s.substance)
+        years = f"in the same years ({s.years})" if s.same_years else f"in {s.years}"
+        there_and_here = f"{s.substance} was {short(s.there)} mg/l {years}. Here it {'was' if self.water.samples.iloc[0] else 'is'} {short(s.here)}{much}."
+        if not s.worse:
+            return f"{what}\n  {self._no_step(s, up, there_and_here)}"
         if s.below_id is None or s.below_km == 0:
-            years = f"in the same years ({s.years})" if s.same_years else f"in {s.years}"
-            lines = [f"  {distance(s.km)} up, at {s.name}, {s.substance} was {short(s.there)} mg/l {years}. Here it {'was' if self.water.samples.iloc[0] else 'is'} {short(s.here)}{much}."]
+            lines = [f"  {distance(s.km)} up, at {s.name}, {there_and_here}"]
         else:
             verb = "fell" if s.substance == "oxygen" else "rose"
-            lines = [f"  Between {up} and {s.below} ({distance(s.below_km)} up), {s.substance} {verb} from {short(s.there)} to {short(s.here)} mg/l ({s.years}){much}."]
+            lines = [f"  Between {up} and {s.below} ({distance(s.below_km)} up), {s.substance} {verb} from {short(s.there)} to {short(s.here)} mg/l ({s.years if s.same_years else 'measured in different years'}){much}."]
         n = len(s.plants)
         if n:
             largest = s.plants.loc[s.plants.m3.idxmax()]
-            lines.append(f"  In between: {n:,} {_s(n, 'plant')}, {'' if n == 1 else 'the largest is '}{places.readable(largest['name'])} for {many(largest.served)} people.")
+            lines.append(f"  In between, side rivers included: {n:,} {_s(n, 'plant')}, {'' if n == 1 else 'the largest is '}{places.readable(largest['name'])} ({many(largest.served)} people, {distance(largest.km_up + s.below_km)} up).{_live_there(s.people)}")
         else:
-            lines.append("  There's no listed plant in between" + (f", but {many(s.people)} people live there." if s.people >= 0.5 else "."))
+            lines.append(f"  No plant is listed in between, side rivers included.{_live_there(s.people)}")
         if s.below_id is not None and s.below_km > 0:
             lines.append(f'  To see that place: riverwhy.why("{s.below_id}")')
         return "\n".join([what, *lines])
 
+    def _no_step(self, s: reasons.Step, up: str, there_and_here: str) -> str:
+        """For a river where no station above is clearly cleaner than the next one below it."""
+        oxygen = s.substance == "oxygen"
+        close = reasons.limit(s.substance, True) ** 0.5  # half the way to a clear step
+        if s.overall <= 1 / close:
+            return f"At {up} {s.substance} is even {'lower' if oxygen else 'higher'}. So the reason lies further up."
+        if s.overall < close:
+            stations = f"At the next station up the river, {up}," if s.passed == 1 else f"At {'both' if s.passed == 2 else f'all {s.passed}'} stations up the river, as far as {up},"
+            return f"{stations} {s.substance} is about as {'low' if oxygen else 'high'}. So the reason lies further up."
+        if s.passed == 1:
+            return f"At the next station up the river, {up}, {there_and_here}\n  Such a difference is common between two stations, so it doesn't show where the dirt comes from."
+        change = f"falls by {short(100 - 100 / s.overall)}%" if oxygen else f"rises to {_times(s.overall, s.substance).removeprefix(', ')}"
+        return f"From {up} to here, {s.substance} {change}. It does so little by little over {s.passed} stations, and no step stands out."
+
     def _why(self) -> str:
-        return "\n".join(["Why?", *(f"  {line}" for line in reasons.words(self.reason, self._alike, self.water, self.people))])
+        lines = reasons.words(self.reason, self._alike, self.water, max(self.people, self.served))
+        if self.reason in ("people", "partly people") and len(self.plants):
+            if self.without_plant and self.without_plant > self.people / 2:
+                lines.append("More than half of the people above aren't on a listed plant.")
+            elif self.share > 100 / 3:
+                lines.append("A large part of this river is water from plants, so how well the plants clean decides how clean the river is.")
+        return "\n".join(["Why?", *(f"  {line}" for line in lines)])
 
     def _notes(self):
         if self.sure == "low":
@@ -232,11 +256,15 @@ class Why:
                 yield "The flow you gave isn't used: how much of the plants' water takes this branch isn't known."
         elif isinstance(self.flow_that_day, float) and self.flow_that_day < self._sums.waste:
             yield "On that day the river carried less than the plants above put out on average. Some of their water is used again, soaks away or was less that day."
-        if self.served > 1.1 * self.people and self.people:
+        if self._odd:
+            yield f"The list gives {_list([places.readable(n) for n in self._odd])} more than {TOO_MUCH:,} litres of water a day for each person. Such a number of people is probably too low, so riverwhy doesn't say how many people above have no plant."
+        if self.served > 1.1 * self.people:
             yield "The plants are listed with more people than live above. In Europe the list also counts industry and visitors as people, and some plants clean the water of another valley."
         if self._sea:
             names = [places.readable(n) for n in self._sea]
             yield f"{_list(names)} {'lies' if len(names) == 1 else 'lie'} close to the sea or a large lake. {'Its' if len(names) == 1 else 'Their'} water may go there instead."
+        if len(self.plants) and self.flow_that_day is None:
+            yield "The average day has the natural flow of 1971 to 2000, before water is taken out for fields and towns. In dry months the plants' part is larger."
         if self.land_km2 < SMALL_LAND and self.people:
             yield "For a stream with so little land, the number of people is rough."
         if not len(self.plants) and self.people > 10_000:
@@ -276,7 +304,12 @@ def _of_100(share: float, litres: bool = True) -> str:
 
 def _dirtier(rank: float) -> str:
     n = int(round(rank))
-    return f"{'dirtier than all stations' if n >= 100 else f'dirtier than {n} of 100 stations':<30}"
+    text = "one of the dirtiest of all stations" if n >= 100 else "one of the cleanest of all stations" if n <= 0 else f"dirtier than {n} of 100 stations"
+    return f"{text:<35}"
+
+
+def _live_there(people: float) -> str:
+    return f" {many(people)} people live there." if people >= 1.5 else ""
 
 
 def _times(times: float, substance: str) -> str:
