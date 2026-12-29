@@ -34,8 +34,9 @@ def stations(text: str | None = None, country: str | None = None, *, near=None, 
     near       a place as (lat, lon). Then the nearest station comes first
     within     how far from there, in km
 
-    The values are the middle ones of all samples since 2000, in mg/l. ``dirtier_than`` says how many
-    of 100 stations are cleaner, for the substance in ``worst_in``.
+    The values are the middle ones of all samples since 2000, in mg/l. If most samples had less than the
+    lab can measure, it's that smallest amount. ``dirtier_than`` says how many of 100 stations are cleaner,
+    for the substance in ``worst_in``.
     """
     table = tables.stations()
     chosen, away = _choose(table, "stations", text, country, near, within)

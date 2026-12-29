@@ -20,6 +20,7 @@ REGIONS = ["africa", "europe", "siberia", "asia", "australasia", "south_america"
 PEOPLE_STEP = 1.07  # people are kept as powers of this number, in one byte
 FLOW_STEP, LEAST_FLOW = 1.08, 0.001  # and flow as powers of this one, from 0.001 m³/s
 NOT_RUNNING = ["Closed", "Decommissioned", "Non-Operational", "Projected", "Proposed", "Under Construction"]
+SCALE = np.linspace(0, 100, 201)  # from the cleanest station to the dirtiest
 LEVELS = {"Primary": 1, "Secondary": 2, "Advanced": 3}
 SUBSTANCES = {"ammonium": ["NH4N", "TAN"], "phosphorus": ["TP"], "BOD": ["BOD5"], "nitrate": ["NO3N"], "oxygen": ["DO"]}
 CODES = {
@@ -132,19 +133,25 @@ def stems(data: Path, region: str) -> pd.Series:
 
 
 def stations(data: Path) -> None:
-    world = pd.read_parquet(data / "world.parquet")
+    world = pd.read_parquet(data / "stations.parquet")
     world = world[world["sure"] != "none"]
     moved = pd.read_parquet(data / "moved.parquet").set_index("id") if (data / "moved.parquet").exists() else None  # see second_look.py
     if moved is not None:
         world = world[~world.index.isin(moved.index[moved["first"].isna()])]
     values = pd.read_parquet(data / "values.parquet")
-    long = []
+    long, scales = [], {}
     for substance, codes in SUBSTANCES.items():
         v = values[values.what.isin(codes) & values.site.isin(world.index)].sort_values("n", ascending=False).drop_duplicates("site").copy()  # of two series the longer one
-        v["substance"], v["worst"] = substance, v.low if substance == "oxygen" else v.high
-        order = (-v.mid if substance == "oxygen" else v.mid).round(4)
-        v["rank"] = (100 * (order.rank(method="average") - 0.5) / len(v)).round(1)
-        long.append(v)
+        v["substance"], v["worst"], sign = substance, v.low if substance == "oxygen" else v.high, -1 if substance == "oxygen" else 1
+        v["limit"] &= substance != "oxygen"
+        known = v.mid.where(~v.limit, v.mid / 2)  # less than the lab can measure: half of that on the scale
+        scales[substance] = np.percentile(sign * known, SCALE).round(4) * sign
+        order = (sign * known).round(4)
+        most = 100 * np.searchsorted(np.sort(order), v.mid.round(4), "right") / len(v)  # such a station can be anywhere below its limit
+        v["rank"] = (100 * (order.rank(method="average") - 0.5) / len(v)).where(~v.limit, most).round(1)
+        useless = v.limit & (v["rank"] >= 50)  # "below 0.2 mg/l" can be clean or quite dirty
+        print(f"{substance}: {len(v):,} stations. At {v.limit.sum():,} the middle value is below what the lab can measure, and at {useless.sum():,} of them this says nothing")
+        long.append(v[~useless])
     long = pd.concat(long)
     world = world[world.index.isin(long.site)].sort_index()
     row = pd.Series(range(len(world)), world.index)
@@ -161,10 +168,8 @@ def stations(data: Path) -> None:
             table.loc[new.index, column] = new[column].astype(table[column].dtype)
         table.loc[new.index, "site"] = table.site.max() + 1 + np.arange(len(new))
     write(table.reset_index(), "stations.csv.xz")
-    write(pd.DataFrame({"station": long.site.map(row), "substance": long.substance, "samples": long.n, "middle": long.mid.round(4), "worst": long.worst.round(4), "from": long["first"], "to": long["last"], "rank": long["rank"]}).sort_values(["station", "substance"]), "values.csv.xz")
-    at = np.linspace(0, 100, 201)
-    ranks = pd.DataFrame({"rank": at, **{s: np.percentile(long[long.substance == s].mid, 100 - at if s == "oxygen" else at).round(4) for s in SUBSTANCES}})
-    ranks.to_csv(OUT / "ranks.csv", index=False, lineterminator="\n")
+    write(pd.DataFrame({"station": long.site.map(row), "substance": long.substance, "samples": long.n, "middle": long.mid.round(4), "worst": long.worst.round(4), "from": long["first"], "to": long["last"], "rank": long["rank"], "limit": long.limit.astype(int)}).sort_values(["station", "substance"]), "values.csv.xz")
+    pd.DataFrame({"rank": SCALE, **scales}).to_csv(OUT / "ranks.csv", index=False, lineterminator="\n")
 
 
 def splits(data: Path, file: str) -> None:

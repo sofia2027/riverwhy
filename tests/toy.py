@@ -68,7 +68,7 @@ def stations() -> pd.DataFrame:
 def values() -> pd.DataFrame:
     rows = [(0, "ammonium", 0.05, 0.1, 50.0), (0, "nitrate", 1.0, 2.0, 60.0), (1, "ammonium", 1.2, 3.0, 97.4), (1, "phosphorus", 0.5, 0.9, 94.0), (1, "oxygen", 6.5, 3.0, 84.0),
             (2, "ammonium", 0.06, 0.1, 55.0), (2, "nitrate", 6.0, 9.0, 97.0), (3, "ammonium", 0.04, 0.1, 40.0)]
-    return pd.DataFrame([{"station": s, "substance": n, "samples": 24, "middle": m, "worst": w, "from": 2015, "to": 2020, "rank": r} for s, n, m, w, r in rows])
+    return pd.DataFrame([{"station": s, "substance": n, "samples": 24, "middle": m, "worst": w, "from": 2015, "to": 2020, "rank": r, "limit": 0} for s, n, m, w, r in rows])
 
 
 def pairs() -> pd.DataFrame:

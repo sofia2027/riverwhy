@@ -6,7 +6,7 @@ import pytest
 import toy
 
 import riverwhy as rw
-from riverwhy import reasons, tables
+from riverwhy import answer, reasons, tables
 
 
 @pytest.fixture
@@ -176,6 +176,22 @@ def test_a_flow_smaller_than_the_wastewater(river):
     assert any("less than the plants" in n for n in a.notes)
     assert rw.why("TOY:mid", flow=0).share_that_day == 100
     assert rw.why("TOY:top", flow=0).share_that_day == 0
+
+
+@pytest.mark.parametrize("share, words", [(0.04, "less than 0.1 of every 100 litres"), (3.0, "3 of every 100 litres"), (99.4, "99 of every 100 litres"), (99.6, "nearly 100 of every 100 litres"), (100.0, "nearly 100 of every 100 litres")])
+def test_a_share_in_words(share, words):
+    """100 of every 100 would mean that the river has no other water at all. Nobody knows it so exactly."""
+    assert answer._of_100(share) == words
+
+
+def test_less_than_a_lab_can_measure(river, monkeypatch):
+    """Then the archive has the smallest amount that the lab can measure, and nobody knows how much less it is."""
+    values = toy.values()
+    values.loc[0, "limit"] = 1
+    monkeypatch.setattr(tables, "values", lambda: values)
+    text = str(rw.why("TOY:top"))
+    assert "ammonium   below 0.05 mg/l   in the cleaner half of all stations" in text
+    assert "nitrate    1 mg/l            dirtier than 60 of 100 stations" in text
 
 
 def test_a_measured_flow_does_not_fit_a_branch(river, monkeypatch):

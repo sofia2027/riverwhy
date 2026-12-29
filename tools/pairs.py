@@ -15,7 +15,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
+sys.path[:0] = [str(Path(__file__).parents[1] / "src"), str(Path(__file__).parent)]
+from quality import at_limit  # noqa: E402
+
 from riverwhy import places, reasons, tables  # noqa: E402
 
 SINCE, LEAST = 2000, 6  # samples in the years that both have, at both stations
@@ -36,28 +38,31 @@ def above_each_station() -> pd.DataFrame:
     return pd.concat(found, ignore_index=True)
 
 
-def samples(data: Path, codes: list[str]) -> pd.DataFrame:
-    """The samples of one substance. If a station has two series, the longer one."""
-    row = pd.Series(tables.stations().index, tables.stations().id)
+def samples(data: Path, substance: str, codes: list[str]) -> pd.DataFrame:
+    """The samples of one substance at the stations that have a useful middle value. If one has two series, the longer one."""
+    known = tables.values().query("substance == @substance").station
+    row = pd.Series(known.to_numpy(), tables.stations().id[known])
     parts = []
     for code in codes:
-        v = pd.read_parquet(data / f"grqa_{code}.parquet", columns=["site", "date", "value"])
+        v = pd.read_parquet(data / f"grqa_{code}.parquet", columns=["site", "date", "value", "below"])
         v = v[(v.date.dt.year >= SINCE) & (v.value >= 0)]
-        parts.append(pd.DataFrame({"station": v.site.astype(str).map(row), "year": v.date.dt.year, "value": v.value, "code": code}).dropna(subset="station"))
+        parts.append(pd.DataFrame({"station": v.site.astype(str).map(row), "year": v.date.dt.year, "value": v.value, "below": v.below, "code": code}).dropna(subset="station"))
     v = pd.concat(parts, ignore_index=True)
     size = v.groupby(["station", "code"]).size().reset_index(name="n").sort_values("n", ascending=False).drop_duplicates("station")
-    return v.merge(size[["station", "code"]])[["station", "year", "value"]].astype({"station": int})
+    return v.merge(size[["station", "code"]])[["station", "year", "value", "below"]].astype({"station": int})
 
 
-def compare(links: pd.DataFrame, v: pd.DataFrame) -> pd.DataFrame:
+def compare(links: pd.DataFrame, v: pd.DataFrame, substance: str) -> pd.DataFrame:
     count = v.groupby(["station", "year"]).size().reset_index(name="n")
     both = links.merge(count, left_on="up", right_on="station").merge(count, left_on=["down", "year"], right_on=["station", "year"], suffixes=("_up", "_down"))
     each = both.groupby(["down", "up", "km"]).agg(samples_up=("n_up", "sum"), samples_down=("n_down", "sum"), **{"from": ("year", "min"), "to": ("year", "max")}).reset_index()
     each = each[(each.samples_up >= LEAST) & (each.samples_down >= LEAST)].sort_values(["down", "km"]).drop_duplicates("down")
     years = both.merge(each[["down", "up"]])[["down", "up", "year"]]
     for side in ("up", "down"):
-        middle = years.merge(v, left_on=[side, "year"], right_on=["station", "year"]).groupby("down").value.median()
-        each[f"middle_{side}"] = each.down.map(middle).round(4)
+        mine = years.merge(v, left_on=[side, "year"], right_on=["station", "year"])
+        each[f"middle_{side}"] = each.down.map(mine.groupby("down").value.median()).round(4)
+        below = each.down.map(at_limit(mine, "down")) & (substance != "oxygen")
+        each = each[~(below & (each[f"middle_{side}"].map(lambda value: reasons.rank(substance, value)) >= 50))]  # it says nothing, see pack.py
     return each
 
 
@@ -76,7 +81,7 @@ if __name__ == "__main__":
     print(f"{len(links):,} links between stations on the same river", flush=True)
     parts = []
     for name, codes in CODES.items():
-        same = compare(links, samples(folder, codes))
+        same = compare(links, samples(folder, name, codes), name)
         parts += [same.assign(substance=name, same_years=1), other_years(links, name, same.down).assign(substance=name, same_years=0)]
     table = pd.concat(parts, ignore_index=True)
     table = table.assign(km=table.km.round(2)).sort_values(["down", "substance"])[["up", "down", "km", "substance", "same_years", "from", "to", "samples_up", "samples_down", "middle_up", "middle_down"]]

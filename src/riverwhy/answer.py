@@ -44,7 +44,7 @@ def _archive(place: places.Place) -> pd.DataFrame:
     """What the archive has for this station, in the form of the table ``Why.water``."""
     v = tables.values()
     v = v[v.station == (-1 if place.station is None else place.station)]
-    return pd.DataFrame({"substance": v.substance, "middle": v.middle, "worst": v.worst, "dirtier_than": v["rank"], "samples": v.samples, "from": v["from"], "to": v["to"]})
+    return pd.DataFrame({"substance": v.substance, "middle": v.middle, "worst": v.worst, "dirtier_than": v["rank"], "samples": v.samples, "from": v["from"], "to": v["to"], "limit": v["limit"]})
 
 
 def _own_values(measured) -> pd.DataFrame:
@@ -59,7 +59,7 @@ def _own_values(measured) -> pd.DataFrame:
         if isinstance(value, bool) or not isinstance(value, (Real, np.number)) or not 0 <= value < float("inf"):
             raise ValueError(f"A value of {names[name.casefold()]} is a number in mg/l, not {value!r}. It takes {', '.join(tables.SUBSTANCES)}.")
         rows.append((names[name.casefold()], float(value), reasons.rank(names[name.casefold()], float(value))))
-    return pd.DataFrame(rows, columns=["substance", "middle", "dirtier_than"]).assign(worst=np.nan, samples=0, **{"from": 0, "to": 0})
+    return pd.DataFrame(rows, columns=["substance", "middle", "dirtier_than"]).assign(worst=np.nan, samples=0, **{"from": 0, "to": 0, "limit": 0})
 
 
 class Why:
@@ -76,7 +76,8 @@ class Why:
     litres_per_person   the river's water on an average day for each person who lives above, or for each one on
                         the plants above if the list has more of them
     plants              the plants above, the nearest first
-    water               what was measured here, the worst first
+    water               what was measured here, the worst first. ``limit`` is 1 where most samples had less than the lab
+                        can measure. Then ``middle`` is that smallest amount
     stations            measured stations on the same river, above and below
     reason              people, partly people, not people, nitrate, clean or not measured
     share_that_day      the same as ``share`` for the flow or the date you gave
@@ -167,9 +168,10 @@ class Why:
         lines = ["How dirty is it?"]
         if self.water.empty:
             return "\n".join([*lines, "  The archive has no measurements for this place."])
-        for substance, middle, rank, samples, first, last in self.water[["substance", "middle", "dirtier_than", "samples", "from", "to"]].itertuples(index=False):
+        for substance, middle, rank, samples, first, last, limit in self.water[["substance", "middle", "dirtier_than", "samples", "from", "to", "limit"]].itertuples(index=False):
             when = f"   {samples:,} samples, {reasons.years(first, last)}" if samples else "   your value"
-            lines.append(f"  {substance:<11}{short(middle) + ' mg/l':<12} {_dirtier(rank)}{when}")
+            value, dirtier = (f"below {short(middle)} mg/l", f"{'in the cleaner half of all stations':<35}") if limit else (f"{short(middle)} mg/l", _dirtier(rank))
+            lines.append(f"  {substance:<11}{value:<{18 if self.water.limit.any() else 12}}{dirtier}{when}")
         return "\n".join(lines)
 
     def _above(self) -> str:
@@ -308,7 +310,7 @@ def _of_100(share: float, litres: bool = True) -> str:
     """A percentage in words that need no explanation."""
     if share < 0.1:
         return "less than 0.1 of every 100 litres" if litres else "less than 0.1"
-    number = f"{share:.0f}" if share >= 9.95 else f"{share:.1f}".removesuffix(".0")
+    number = "nearly 100" if share >= 99.5 else f"{share:.0f}" if share >= 9.95 else f"{share:.1f}".removesuffix(".0")
     return f"{number} of every 100 litres" if litres else number
 
 

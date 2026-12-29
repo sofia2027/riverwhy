@@ -38,6 +38,13 @@ def test_every_measured_value_belongs_to_a_station():
     assert values["rank"].between(0, 100).all()
 
 
+def test_the_limit_of_a_lab_is_no_dirt():
+    """"Below 0.2 mg/l" can be clean or quite dirty. Such a value is only kept if it's low, so that the place is clean anyway."""
+    v = tables.values()
+    assert v.limit.isin([0, 1]).all() and v.limit.sum() > 1000
+    assert v[v.limit == 1]["rank"].max() < 50
+
+
 def test_pairs_go_down_the_river():
     pairs, stations = tables.pairs(), tables.stations()
     up, down = stations.loc[pairs.up], stations.loc[pairs.down]

@@ -106,7 +106,7 @@ if __name__ == "__main__":
     if (folder / "moved.parquet").exists():
         sys.exit("moved.parquet is there already. Delete it, run pack.py, and then this again.")
     stations = tables.stations()
-    world = pd.read_parquet(folder / "world.parquet", columns=["drains_from"])
+    world = pd.read_parquet(folder / "stations.parquet", columns=["drains_from"])
     known = (world.drains_from.reindex(stations.id) != "river map").to_numpy()  # a published size of the land is better than any name
     wrong = find_wrong(stations, known)
     print(f"{len(wrong):,} of {len(stations):,} stations are on a river that the others call by another name")
