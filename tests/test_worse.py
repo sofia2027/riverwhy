@@ -14,7 +14,7 @@ def test_where_plants_lie_in_between_and_the_water_gets_worse(river):
     r = table.iloc[0]
     assert (r.station_below, r.name_below, r.country, r.km) == ("TOY:mid", "TOY - BELOW TOWN", "Toyland", 14.0)
     assert (r.substance, r.above, r.below, r.times, r.years) == ("ammonium", 0.05, 1.2, pytest.approx(24), "2016 to 2019")
-    assert (r.plants, r.largest_plant, r.people_served, r.m3_per_day) == (3, "Mid", 30_000, 8640)
+    assert (r.plants, r.largest_plant, r.km_to_plant, r.people_served, r.m3_per_day) == (3, "Mid", 7.0, 30_000, 8640)
     assert r.dirtier_than > 90
     waste = 9547.2 / 86400
     assert r.share_added == pytest.approx(100 * waste / (6 + waste), abs=0.05)
@@ -85,14 +85,15 @@ def test_a_step_without_a_plant_is_on_the_other_list(river, monkeypatch):
     assert r.sure == "none"
 
 
-def test_two_stations_with_the_same_numbers_count_once(river, monkeypatch):
-    """Some stations are in the archive twice, from two agencies, a few metres apart."""
+def test_a_place_that_is_in_the_archive_twice_counts_once(river, monkeypatch):
+    """Two agencies sent the samples of the same station, and some of them got lost. The longer series counts."""
     stations = pd.concat([toy.stations(), toy.stations().query("id == 'TOY:mid'").assign(id="TOY:again")], ignore_index=True)
     pairs = toy.pairs()
-    pairs = pd.concat([pairs, pairs.iloc[[0]].assign(down=len(stations) - 1)], ignore_index=True)
+    pairs = pd.concat([pairs.iloc[[0]].assign(down=len(stations) - 1, samples_down=12, middle_down=1.3), pairs], ignore_index=True)
     monkeypatch.setattr(tables, "stations", lambda: stations)
     monkeypatch.setattr(tables, "pairs", lambda: pairs)
     assert rw.worse("Toyland").station_below.tolist() == ["TOY:mid"]
+    assert rw.worse("Toyland").below.tolist() == [1.2]
 
 
 def test_another_substance(river):

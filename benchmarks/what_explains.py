@@ -54,7 +54,7 @@ def stations_alike(places: pd.DataFrame) -> pd.DataFrame:
 
 def between_stations(places: pd.DataFrame) -> pd.DataFrame:
     """How often does the water get clearly worse between two neighbouring stations?"""
-    pairs = tables.pairs()
+    pairs = reasons.once(tables.pairs()).reset_index(drop=True)
     up, down = (places.loc[pairs[side]].reset_index(drop=True) for side in ("up", "down"))
     pairs["added"] = 100 * (down.waste - up.waste) / down.water
     pairs["plants"] = down.plants - up.plants

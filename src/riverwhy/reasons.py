@@ -161,6 +161,16 @@ def _own_next(place: places.Place, substance: str, value: float) -> dict | None:
     return {"up": row, "km": float(r.km), "there": float(v.middle), "here": float(value), "times": times(substance, v.middle, value), "years": years(v["from"], v["to"]), "same_years": False}
 
 
+def once(pairs: pd.DataFrame) -> pd.DataFrame:
+    """The comparisons with each pair of places only once: the one with the most samples.
+
+    Many places are in the archive twice, because two agencies sent the samples of the same station.
+    """
+    site = tables.stations().site
+    ordered = pairs.assign(there=pairs.up.map(site), here=pairs.down.map(site)).sort_values(["same_years", "samples_down"], ascending=False, kind="stable")
+    return pairs.loc[ordered.drop_duplicates(["substance", "there", "here"]).index].sort_index()
+
+
 def neighbours(place: places.Place) -> pd.DataFrame:
     """The measured stations on the same river, the nearest first."""
     (up, up_km), (down, down_km) = same_river(place)
