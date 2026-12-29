@@ -9,17 +9,17 @@ import pandas as pd
 
 from . import above, flows, places, reasons, tables
 from .finding import _described
+from .writing import distance, many, short, spot
 
 SMALL_LAND = 100  # km². Above smaller streams the number of people is rough
 TOO_MUCH = 1000  # litres a day for each person on a plant. 1 plant in 40 has more. Half of them have less than 210
 
 
-def why(place, *, river: str | None = None, area_km2: float | None = None, measured: dict | None = None, flow=None, date=None) -> Why:
+def why(place, *, area_km2: float | None = None, measured: dict | None = None, flow=None, date=None) -> Why:
     """Why is this river dirty? What lies above a place, and whether it explains the water there.
 
     place       the id or the name of a measured station, or any place as (lat, lon)
-    river       the name of the river, which helps to find the right one near a place
-    area_km2    the land that drains to the place, if you know it. It helps as well
+    area_km2    the land that drains to the place, if you know it. It helps to find the right river
     measured    your own values in mg/l, such as {"ammonium": 0.4, "phosphorus": 0.2}
     flow        the flow of a day in m³/s: a number, a pandas Series of days or a record of regauge
     date        a day such as "2023-03-15". Then regauge estimates the flow of that day
@@ -32,7 +32,7 @@ def why(place, *, river: str | None = None, area_km2: float | None = None, measu
         measured = _own_values(measured)
     if flow is not None:
         flow = flows.read(flow)
-    found = places.find(place, river=river, area_km2=area_km2)
+    found = places.find(place, area_km2=area_km2)
     when = None
     if date is not None:
         flow = flows.on(date, found.lat, found.lon, found.spot.drains)
@@ -66,7 +66,7 @@ class Why:
     """What lies above a place on a river, and whether it explains the water there. ``print`` shows it in words.
 
     name, lat, lon      the place, and how sure it is that this is its river (``sure``: high, middle, low)
-    larger_river        words about a much larger river next to it, or "". You may have meant that one
+    larger_river        the nearest point of a much larger river next to it, or None. You may have meant that one
     land_km2, flow      the land above it, and the average flow in m³/s. On a branch such as the Waal the flow is
                         None, because the map doesn't say how the water divides
     people              how many people live above it
@@ -87,7 +87,7 @@ class Why:
     def __init__(self, place: places.Place, water: pd.DataFrame, flow=None, when: str | None = None):
         self._place, self._when = place, when
         self.name, self.lat, self.lon, self.sure, self.km_to_river = place.name, place.lat, place.lon, place.sure, place.km_to_river
-        self.larger_river = places.larger_river(place.why)
+        self.larger_river = None if place.larger is None else (round(place.larger.lat, 4), round(place.larger.lon, 4))
         sums = self._sums = above.sums(place.spot)
         self.land_km2, self.flow = place.spot.drains, sums.flow
         self.people, self.served = int(round(sums.people)), int(round(sums.served))
@@ -159,8 +159,9 @@ class Why:
     def _title(self) -> str:
         if self._place.station is None:
             lines = [self.name, f"on a river that is {distance(self.km_to_river)} away and has {many(self.land_km2)} km² of land"]
-            if self.larger_river:
-                lines += [f"{self.larger_river[0].upper()}{self.larger_river[1:]}. If you mean that one, move the point onto it,", "or help with the name of the river (river=) or the size of its land (area_km2=)."]
+            larger = self._place.larger
+            if larger is not None:
+                lines.append(f"{larger.compared_with(self._place.spot.flow)} is {distance(larger.km)} away. If you mean that one: riverwhy.why({spot(larger.lat, larger.lon)})")
             return "\n".join(lines)
         return f"{self.name}\nstation {tables.stations().id[self._place.station]}, at {self.lat:g}, {self.lon:g}"
 
@@ -281,29 +282,6 @@ class Why:
             yield "For a stream with so little land, the number of people is rough."
         if not len(self.plants) and self.people > 10_000:
             yield "The list of plants has gaps, above all in Africa and Asia. No listed plant doesn't always mean no plant."
-
-
-def many(number: float, digits: int = 3) -> str:
-    """A large number for reading: 583,876 becomes 584,000."""
-    if number == float("inf"):
-        return "endless"
-    if abs(number) >= 10**digits:
-        step = 10 ** (int(np.floor(np.log10(abs(number)))) - digits + 1)
-        number = round(number / step) * step
-    return f"{number:,.0f}"
-
-
-def short(number: float) -> str:
-    """A small number for reading: 0.4165 becomes 0.42."""
-    if number == 0:
-        return "0"
-    digits = max(0, 1 - int(np.floor(np.log10(abs(number)))))
-    text = f"{number:,.{digits}f}"
-    return text.rstrip("0").rstrip(".") if "." in text else text
-
-
-def distance(km: float) -> str:
-    return f"{round(1000 * km, -1):.0f} m" if km < 0.95 else f"{km:.1f} km" if km < 9.95 else f"{km:,.0f} km"
 
 
 def _of_100(share: float, litres: bool = True) -> str:

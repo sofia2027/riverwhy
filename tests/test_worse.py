@@ -121,8 +121,8 @@ def test_a_table_of_stations(river):
 def test_a_table_of_places(river, monkeypatch):
     asked = []
 
-    def on_rivers(lat, lon, river, area):
-        asked.append((list(lat), list(lon), river, area))
+    def on_rivers(lat, lon, area, river):
+        asked.append((list(lat), list(lon), area, river))
         here = places.Place("a", 50.0, 10.0, places.Spot(**toy.spot("middle")), "high", 0.1, why="270 m from the river")
         return [here, finding.PlaceError("There's no river for the place 0, 0: sea.")]
 

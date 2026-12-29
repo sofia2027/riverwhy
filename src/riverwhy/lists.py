@@ -91,7 +91,7 @@ def add(table: pd.DataFrame) -> pd.DataFrame:
         found = [places.find(str(s)) for s in table[names["station"]]]
     elif lat is not None and lon is not None:
         river, area = (table[names[n]].tolist() if n in names else None for n in ("river", "area_km2"))
-        found = places.on_rivers(table[lat].tolist(), table[lon].tolist(), river, area)
+        found = places.on_rivers(table[lat].tolist(), table[lon].tolist(), area, river)
     else:
         raise ValueError("riverwhy.add looks for the columns lat and lon, or station, and your table doesn't have them.")
     rows = [_row(place) for place in found]

@@ -40,34 +40,53 @@ def test_a_name_that_nobody_has():
         places.find("no such river anywhere")
 
 
-class Maps:
-    """gaugelink with one river, and the average flow of its pieces. ``shift`` moves all its numbers, as a new map would."""
+NOTHING = dict.fromkeys(["river_id", "river_lat", "river_lon", "km_to_river", "km_to_mouth", "branch_first", "branch_last"], pd.NA) | {"sure": "none"}
 
-    def __init__(self, monkeypatch, shift=0, region="europe", **changes):
-        self.asked, self.shift, self.regions = [], shift, SimpleNamespace(split=lambda lat, lon: {region: np.arange(len(lat))} if region else {})
-        self.row = {"river_id": 20_000_007, "river_lat": 50.25, "river_lon": 10.0, "km_to_river": 0.7, "km_to_mouth": 7.5, "drains_km2": 600.0, "sure": "middle",
-                    "why": "no published area", "branch_first": 20_000_001, "branch_last": 20_000_004, **changes}
+
+class Maps:
+    """gaugelink with a few rivers. ``shift`` moves all its numbers, as a new map would.
+
+    The place itself lies on ``row``. riverwhy also asks for a river of each size around it: ``others`` has the
+    km² from which on a river answers, and what it says.
+    """
+
+    def __init__(self, monkeypatch, shift=0, region="europe", others=None, **changes):
+        self.asked, self.sizes, self.shift, self.others, self.regions = [], [], shift, others or {}, SimpleNamespace(split=lambda lat, lon: {region: np.arange(len(lat))} if region else {})
+        self.row = self.river(20_000_001, 20_000_004, km=0.7) | {"km_to_mouth": 7.5, "drains_km2": 600.0, "sure": "middle", "why": "no published area", **changes}
         monkeypatch.setattr(places, "_gaugelink", lambda: self)
         monkeypatch.setattr(tables, "flows", lambda block: np.array([10.0, 6.0, 2.0, 1.0, 3.0, 1.5, 0.5]))
         places.on_river.cache_clear()
 
+    @staticmethod
+    def river(first, last, km, lat=50.25, lon=10.0, **more):
+        return {"river_id": first, "river_lat": lat, "river_lon": lon, "km_to_river": km, "km_to_mouth": 1.0, "drains_km2": 1.0, "sure": "low", "why": "", "branch_first": first, "branch_last": last, **more}
+
     def place(self, table, region):
-        self.asked += table[table.station_id.str.startswith("place")].to_dict("records")
-        known = tables.checks()
-        known = known[known.region == region].assign(river_id=1, km_to_river=0.0, km_to_mouth=1.0, drains_km2=1.0, sure="high", why="", branch_first=lambda t: t["first"], branch_last=lambda t: t["last"])
-        rows = [self.row if name.startswith("place") else known[known.lat == lat].iloc[0].to_dict() for name, lat in zip(table.station_id, table.latitude)]
+        assert table.station_id.is_unique
+        known, rows = tables.checks(), []
+        for r in table.to_dict("records"):
+            if r["station_id"].startswith("place"):
+                self.asked.append(r)
+                rows.append(self.row)
+            elif r["station_id"].startswith("size"):
+                self.sizes.append(r["drainage_area_km2"])
+                found = [river for least, river in sorted(self.others.items()) if least <= r["drainage_area_km2"]]
+                rows.append(found[-1] if found else NOTHING | {"why": "no river here", "drains_km2": 1.0})
+            else:
+                c = known[(known.region == region) & (known.lat == r["latitude"])].iloc[0]
+                rows.append(self.river(c["first"], c["last"], 0.0))
         return pd.DataFrame(rows).assign(branch_first=lambda t: t.branch_first + self.shift)
 
 
 def test_any_point_goes_to_its_river(monkeypatch):
     maps = Maps(monkeypatch)
-    place = places.find((50.25, 10.01), river="Toy", area_km2=600)
+    place = places.find((50.25, 10.01), area_km2=600)
     assert place.spot == rw.above.Spot(20_000_001, 20_000_004, 7.5, 0.5, 6.0, 600.0)
     assert place.station is None
     assert (place.lat, place.lon, place.km_to_river, place.sure) == (50.25, 10.01, 0.7, "middle")
     assert place.name == "50.25, 10.01"
     asked = maps.asked[0]
-    assert (asked["latitude"], asked["longitude"], asked["river"], asked["drainage_area_km2"]) == (50.25, 10.01, "Toy", 600)
+    assert (asked["latitude"], asked["longitude"], asked["drainage_area_km2"]) == (50.25, 10.01, 600)
 
 
 def test_the_same_point_is_only_looked_up_once(monkeypatch):
@@ -77,11 +96,26 @@ def test_the_same_point_is_only_looked_up_once(monkeypatch):
     assert len(maps.asked) == 1
 
 
-def test_a_point_without_a_river_says_why(monkeypatch):
-    nothing = dict.fromkeys(["river_id", "river_lat", "river_lon", "km_to_river", "km_to_mouth", "branch_first", "branch_last"], pd.NA)
-    Maps(monkeypatch, sure="none", why="no river within 5 km", **nothing)
-    with pytest.raises(rw.PlaceError, match="no river within 5 km"):
+def test_a_point_without_a_river_says_where_the_nearest_one_is(monkeypatch):
+    small, large = Maps.river(20_000_005, 20_000_006, km=1.6, lat=50.264, lon=10.013), Maps.river(20_000_000, 20_000_007, km=2.4, lat=50.2712, lon=10.02)
+    Maps(monkeypatch, others={8: small, 1000: large}, **NOTHING, why="no published area, and no river within 1 km")
+    with pytest.raises(rw.PlaceError) as error:
         places.find((50.25, 10.01))
+    assert str(error.value) == ("There's no river within 1 km of 50.25, 10.01 on the map. The nearest one is 1.6 km away, at (50.264, 10.013). "
+                                "One with 6.7 times as much water is 2.4 km away, at (50.2712, 10.02).")
+
+
+def test_a_point_far_from_every_river(monkeypatch):
+    Maps(monkeypatch, **NOTHING, why="no river within 5 km")
+    with pytest.raises(rw.PlaceError, match="no river within 5 km of 50.25, 10.01 on the map. Please check that the first number is the latitude"):
+        places.find((50.25, 10.01))
+
+
+def test_an_area_that_fits_no_river(monkeypatch):
+    Maps(monkeypatch, others={8: Maps.river(20_000_005, 20_000_006, km=0.4, lat=50.264, lon=10.013)}, **NOTHING, why="no river here drains the published 600 km²")
+    with pytest.raises(rw.PlaceError) as error:
+        places.find((50.25, 10.01), area_km2=600)
+    assert str(error.value) == "No river within 5 km of 50.25, 10.01 has about 600 km² of land on the map. The nearest one is 400 m away, at (50.264, 10.013)."
 
 
 def test_a_point_on_a_bit_that_the_map_is_missing(monkeypatch):
@@ -91,9 +125,9 @@ def test_a_point_on_a_bit_that_the_map_is_missing(monkeypatch):
     assert (spot.first, spot.last, spot.flow) == (20_000_006, 20_000_006, 0.0)
 
 
-def test_river_and_area_belong_to_a_point():
-    with pytest.raises(ValueError, match="river"):
-        places.find(LUBLIN, river="Bystrzyca")
+def test_an_area_belongs_to_a_point():
+    with pytest.raises(ValueError, match="area_km2"):
+        places.find(LUBLIN, area_km2=600)
 
 
 @pytest.mark.parametrize("area", [0, -5, "many", float("nan")])
@@ -112,29 +146,43 @@ def test_other_names_stay(name, shown):
     assert places.readable(name) == shown
 
 
-def test_a_much_larger_river_nearby_is_named(monkeypatch):
+STREAM = {"branch_first": 20_000_005, "branch_last": 20_000_006}  # 1.5 m³/s on average
+
+
+def test_a_larger_river_nearby_is_shown(monkeypatch):
     """A point next to a large river can end up on a small side stream."""
-    Maps(monkeypatch, why="no published area; 272 m from the river; a river 281 times larger is 1.3 km away; it drains only 33 km2 on the map")
+    Maps(monkeypatch, others={8: Maps.river(20_000_005, 20_000_006, km=0.7), 1000: Maps.river(20_000_000, 20_000_007, km=1.3, lat=50.26124, lon=10.02)}, **STREAM)
     a = rw.why((50.25, 10.01))
-    assert a.larger_river == "a river 281 times larger is 1.3 km away"
+    assert a.larger_river == (50.2612, 10.02)
     title = str(a).split("How dirty")[0]
-    assert "A river 281 times larger is 1.3 km away" in title
-    assert "river=" in title
-    assert "area_km2=" in title
+    assert "A river with 6.7 times as much water is 1.3 km away. If you mean that one: riverwhy.why((50.2612, 10.02))" in title
 
 
-def test_no_larger_river_no_words_about_it(monkeypatch):
-    Maps(monkeypatch)
+@pytest.mark.parametrize("other", [
+    Maps.river(20_000_000, 20_000_007, km=2.4),  # too far away to be mixed up
+    Maps.river(20_000_004, 20_000_006, km=0.9),  # only twice the water: the same river a bit further down
+    Maps.river(20_000_005, 20_000_006, km=0.7),  # the river itself
+])
+def test_no_larger_river_no_words_about_it(monkeypatch, other):
+    Maps(monkeypatch, others={8: other}, **STREAM)
     a = rw.why((50.25, 10.01))
-    assert a.larger_river == ""
-    assert "larger" not in str(a).split("How dirty")[0]
-    assert "0.7 km" in str(a).split("How dirty")[0] or "700 m" in str(a).split("How dirty")[0]
+    assert a.larger_river is None
+    assert "If you mean" not in str(a)
+    assert "700 m" in str(a).split("How dirty")[0]
 
 
-def test_gaugelink_still_says_it_in_these_words():
-    rivers = pytest.importorskip("gaugelink.rivers")
-    gauge = SimpleNamespace(piece=1, km=0.27, km_to_end=80.0, larger_km=1.3, larger_by=281.0, drains=33.0, asked=0, agree=0, by_name=False)
-    assert places.larger_river(rivers._judge_by_position(gauge)[1]) == "a river 281 times larger is 1.3 km away"
+def test_who_gives_the_area_means_that_river(monkeypatch):
+    Maps(monkeypatch, others={1000: Maps.river(20_000_000, 20_000_007, km=1.3)}, **STREAM)
+    assert rw.why((50.25, 10.01), area_km2=40).larger_river is None
+
+
+def test_a_river_of_every_size_is_looked_for(monkeypatch):
+    """From the smallest streams of the map up to the Amazon with 5.9 million km², each at most half as large again as asked."""
+    maps = Maps(monkeypatch)
+    places.find((50.25, 10.01))
+    sizes = np.array(maps.sizes)
+    assert sizes.min() <= 10 and sizes.max() * 1.5 > 5_900_000
+    assert (sizes[1:] / sizes[:-1]).max() <= 2
 
 
 def test_a_map_with_other_numbers_is_noticed(monkeypatch):
