@@ -14,6 +14,7 @@ riverwhy comes with these tables in `src/riverwhy/data`, 12 MB in all:
 | `ranks.csv` | which value is dirtier than how many of 100 stations |
 | `chances.csv`, `limits.csv` | how often such a place is dirty, and how large a common difference is |
 | `checks.csv` | three points per region, to notice when the river map has changed |
+| `LICENSES.md` | whose data this is, and on which terms |
 
 The scripts here make them. You only need them to renew the tables, or to check them.
 

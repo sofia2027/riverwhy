@@ -8,8 +8,8 @@ version = "0.1.0"
 description = "Why is this river dirty? Finds the wastewater plants, the people and the flow above any place on a river"
 readme = "README.md"
 requires-python = ">=3.10"
-license = "MIT"
-license-files = ["LICENSE"]
+license = "MIT AND CC-BY-4.0 AND LicenseRef-HydroSHEDS"  # the code, and the tables in data/ (see data/LICENSES.md)
+license-files = ["LICENSE", "src/riverwhy/data/LICENSES.md"]
 authors = [{ name = "Sofia Lazar" }]
 keywords = ["water quality", "wastewater", "rivers", "HydroWASTE", "hydrology"]
 classifiers = [

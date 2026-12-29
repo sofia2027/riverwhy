@@ -150,3 +150,4 @@ def test_a_table_with_an_unknown_station(river):
 def test_the_sources_are_named():
     text = rw.citation()
     assert all(word in text for word in ("riverwhy", "HydroWASTE", "GRQA", "GHSL", "HydroRIVERS", "10.5194/essd-14-559-2022", "10.5194/essd-13-5483-2021"))
+    assert "This product riverwhy incorporates data from the HydroSHEDS version 1 database which is © World Wildlife Fund, Inc." in text  # its licence asks for it

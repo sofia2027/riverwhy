@@ -13,11 +13,11 @@ assert len(answer.stations) > 2 and answer.per_day(3) > 1e9
 
 table = rw.worse("South Africa")
 print(table[["name_above", "name_below", "times", "largest_plant", "sure"]].head())
-assert len(table) > 10 and "Ermelo Waste Water Treatment Works" in set(table.largest_plant)
+assert len(table) > 10 and "Baviaanspoort" in set(table.largest_plant)
 
 assert len(rw.stations(country="Poland")) > 1000 and len(rw.plants(near=(52.2, 21.0), within=50)) > 5
 assert rw.add(rw.stations(country="Bulgaria").head()).plants.notna().all()
-rw.citation()
+assert "HydroSHEDS" in rw.citation()
 
 try:
     rw.why((0.0, -30.0))
