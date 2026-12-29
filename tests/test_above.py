@@ -67,3 +67,37 @@ def test_below_a_split_whose_branch_comes_back_nothing_counts_twice(river, monke
     assert above.people(Spot(**toy.spot("mouth"))) == 6600
     assert above.flow(Spot(**toy.spot("mouth"))) == pytest.approx(10.0)
     assert names("lower side") == ["Side", "Mid", "Source"]
+
+
+@pytest.mark.parametrize("piece", toy.PIECES)
+def test_the_sums_are_those_of_the_table(river, piece):
+    spot = Spot(**toy.spot(piece, 0.6))
+    found, sums = above.plants(spot), above.sums(spot)
+    assert sums.plants == len(found)
+    assert sums.served == found.served.sum()
+    assert sums.m3 == pytest.approx(found.m3.sum())
+    assert sums.people == above.people(spot)
+    assert sums.flow == above.flow(spot)
+
+
+def test_share_and_litres_of_a_place(river):
+    """Below the middle: 9547.2 m³ a day from three plants, 6 m³/s of river, 2,600 people."""
+    sums = above.sums(Spot(**toy.spot("middle")))
+    waste = (8640 + 864 + 43.2) / 86400
+    assert sums.share == pytest.approx(waste / (6 + waste))
+    assert sums.litres_per_person == pytest.approx((6 + waste) * 86400 * 1000 / 2600)
+
+
+def test_nobody_and_nothing_above(river, monkeypatch):
+    monkeypatch.setattr(above.tables, "people", lambda block: toy.people() * 0)
+    sums = above.sums(Spot(**toy.spot("brook")))
+    assert (sums.plants, sums.people, sums.share) == (0, 0, 0)
+    assert sums.litres_per_person == float("inf")
+
+
+def test_a_dry_river_is_all_wastewater(river):
+    """The map gives 0 m³/s for some streams in dry land."""
+    dry = Spot(**{**toy.spot("side"), "flow": 0.0})
+    assert above.sums(dry).share == 1
+    nothing = Spot(**{**toy.spot("brook"), "flow": 0.0})
+    assert above.sums(nothing).share == 0

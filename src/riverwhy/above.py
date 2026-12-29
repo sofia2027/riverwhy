@@ -64,19 +64,26 @@ def widest(spot: Spot) -> list[Spot]:
     return [p for p in found if not any(q.has_above(p.first, p.km) for q in found)]
 
 
-def plants(spot: Spot) -> pd.DataFrame:
-    """The plants above a place, the nearest first. ``km_up`` is the way along the river."""
+def _rows(spot: Spot) -> tuple[np.ndarray, np.ndarray]:
+    """The plants above a place as rows of the table, and the way up to each of them in km."""
     table = tables.plants()
-    first, km = table["first"].to_numpy(), table["km"].to_numpy(float)
+    first, km = table["first"].to_numpy(), table["km"].to_numpy()
     rows, ways = [], []
     for point, up in points(spot):
         a, b = np.searchsorted(first, [point.first, max(point.last, point.first + 1)])
         above = np.arange(a, b)[point.has_above(first[a:b], km[a:b])]
         rows.append(above)
         ways.append(up + km[above] - point.km)
-    found = table.iloc[np.concatenate(rows)].assign(km_up=np.concatenate(ways))
-    found = found.sort_values("km_up", kind="stable").drop_duplicates("id")
-    return found.reset_index(drop=True)
+    rows, ways = np.concatenate(rows), np.concatenate(ways)
+    nearest = np.argsort(ways, kind="stable")
+    once = np.sort(np.unique(rows[nearest], return_index=True)[1])  # a plant that is above in two ways counts once
+    return rows[nearest][once], ways[nearest][once]
+
+
+def plants(spot: Spot) -> pd.DataFrame:
+    """The plants above a place, the nearest first. ``km_up`` is the way along the river."""
+    rows, ways = _rows(spot)
+    return tables.plants().iloc[rows].assign(km_up=ways).reset_index(drop=True)
 
 
 def people(spot: Spot) -> float:
@@ -98,3 +105,40 @@ def flow(spot: Spot) -> float:
     the water divides. That is right for the share of wastewater, which is the same in all branches.
     """
     return float(sum(point.flow for point in widest(spot)))
+
+
+@dataclass(frozen=True)
+class Sums:
+    """All that lies above a place, added up."""
+
+    plants: int
+    served: float
+    m3: float  #: the water of the plants, m³ per day
+    people: float
+    flow: float  #: the average water of the river, m³/s
+
+    @property
+    def waste(self) -> float:
+        """The water of the plants in m³/s."""
+        return self.m3 / 86400
+
+    @property
+    def share(self) -> float:
+        """The part of the river that comes out of wastewater plants, 0 to 1.
+
+        The flow of the river map is the natural one. The water of the plants comes on top of it,
+        because most of it was taken from somewhere else: from the ground, from lakes or from other rivers.
+        """
+        return self.waste / (self.waste + self.flow) if self.waste else 0.0
+
+    @property
+    def litres_per_person(self) -> float:
+        """How much river water there is for each person who lives above, in litres per day."""
+        return (self.waste + self.flow) * 86.4e6 / self.people if self.people else float("inf")
+
+
+def sums(spot: Spot) -> Sums:
+    """The same as ``plants``, ``people`` and ``flow``, but only added up. Made for many places."""
+    rows, _ = _rows(spot)
+    table = tables.plants()
+    return Sums(len(rows), float(table.served.to_numpy()[rows].sum()), float(table.m3.to_numpy()[rows].sum()), people(spot), flow(spot))
