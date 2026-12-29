@@ -2,7 +2,7 @@
 
     python benchmarks/what_explains.py [--write]
 
-It needs nothing but the tables of the library, and takes about half a minute. With --write it also
+It needs nothing but the tables of the library, and takes less than a minute. With --write it also
 saves the two small tables that ``reasons.py`` reads: chances.csv and limits.csv.
 """
 
@@ -23,10 +23,14 @@ ADDED = [-np.inf, 1e-9, 1, 5, np.inf]
 def everything_above() -> pd.DataFrame:
     """The stations that are surely on the right river, one per place, with all that lies above them."""
     stations = tables.stations()
-    spots = [above.Spot(*row) for row in stations[["first", "last", "km", "along", "flow", "drains"]].itertuples(index=False)]
+    numbers = [*stations[["first", "last", "km", "along", "flow", "drains", "lat", "lon"]].itertuples(index=False)]
+    spots = [above.Spot(*row) for row in numbers]
     sums = [above.sums(spot) for spot in spots]
+    # A plant right next to a station counts as above it, and also as between it and the next one down the river.
+    surely = [above.sums(above.Spot(*row[:6])) if len(above.beside(spot)) else s for row, spot, s in zip(numbers, spots, sums)]
     return stations.assign(plants=[s.plants for s in sums], people=[s.people for s in sums], waste=[s.waste for s in sums], water=[s.waste + s.flow for s in sums],
-                           share=[100 * s.share for s in sums], litres=[s.litres_per_person for s in sums])
+                           share=[100 * s.share for s in sums], litres=[s.litres_per_person for s in sums],
+                           surely=[s.plants for s in surely], surely_waste=[s.waste for s in surely])
 
 
 def stations_alike(places: pd.DataFrame) -> pd.DataFrame:
@@ -60,8 +64,8 @@ def between_stations(places: pd.DataFrame) -> pd.DataFrame:
     """How often does the water get clearly worse between two neighbouring stations?"""
     pairs = reasons.once(tables.pairs()).reset_index(drop=True)
     up, down = (places.loc[pairs[side]].reset_index(drop=True) for side in ("up", "down"))
-    pairs["added"] = 100 * (down.waste - up.waste) / down.water
-    pairs["plants"] = down.plants - up.plants
+    pairs["added"] = 100 * (down.waste - up.surely_waste) / down.water
+    pairs["plants"] = down.plants - up.surely
     pairs["times"] = [reasons.times(*row) for row in pairs[["substance", "middle_up", "middle_down"]].itertuples(index=False)]
     steps = pairs[pairs.plants == 0].groupby(["substance", "same_years"]).times.agg(limit=lambda x: x.quantile(0.9), pairs="size").unstack()
     limits = pd.DataFrame({"same_years": steps.limit[1], "other_years": steps.limit[0], "pairs": steps.pairs[1], "pairs_other_years": steps.pairs[0]})

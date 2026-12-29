@@ -77,8 +77,8 @@ What is above it?
 
 Where does it get worse?
   Between Delhi Railway Bridge (18 km up) and Yamuna at Nizamuddin Delhi (9.9 km up), ammonium rose from 5.3 to 13 mg/l (2020), 2.4 times as much.
-  In between, side rivers included: 2 plants, the largest is Delhi Gate Nalla (66,100 people, 15 km up). 1,400,000 people live there.
-  To cause this, their water would have to hold 13,800 mg/l of ammonium. Even raw wastewater holds only 20 to 75, so something else adds to it.
+  In between, side rivers included: 3 plants, the largest is Dr Sen Nursing Home Nalla (66,100 people, 9.9 km up). 1,400,000 people live there.
+  To cause this, their water would have to hold 8,180 mg/l of ammonium. Even raw wastewater holds only 20 to 75, so something else adds to it.
   To see that place: riverwhy.why("GEMSTAT:IND00257")
 
 Why?
@@ -143,18 +143,19 @@ worse[["largest_plant", "above", "below", "times", "share_added", "years", "sure
 ```
                                 largest_plant   above  below  times  share_added         years  sure
 0                               Baviaanspoort  0.0795  2.950   37.1         69.1  2004 to 2007  high
-1  Mossel Bay Hartenbos Regional at Hartenbos  0.0200  0.530   26.5         48.9  2000 to 2007  high
-2                      Rooiwal Northern Works  0.2000  5.000   25.0         81.2  2005 to 2007  high
-3                               Ladysmith STW  0.0200  0.445   22.3          5.2  2005 to 2007  high
-4                                  Vlakplaats  0.2000  2.500   12.5         51.2  2001 to 2008  high
+1                              Modimolle WWTW  0.0410  1.216   29.7         27.8  2005 to 2006  high
+2  Mossel Bay Hartenbos Regional at Hartenbos  0.0200  0.530   26.5         48.9  2000 to 2007  high
+3                      Rooiwal Northern Works  0.2000  5.000   25.0         81.2  2005 to 2007  high
+4                               Ladysmith STW  0.0200  0.445   22.3          5.2  2005 to 2007  high
 ```
 
 Each row is a stretch of river with a measured place at its upper and its lower end, and at least one plant in between.
 Below Baviaanspoort, the river had 37 times as much ammonium as above it: 2.95 mg in a litre, and not 0.08. There, 69 of every 100 litres
 come out of plants. Look at the years, too: the plant can be better today, or worse.
 
-**No plant is listed, and the water still gets worse?** `rw.worse("South Africa", by_plants=False)` shows these places. There are
-34 of them in South Africa, and 51 in India. Something is there that isn't on the list.
+**The water gets worse, and no listed plant explains it?** `rw.worse("South Africa", by_plants=False)` shows these places. There are
+32 of them in South Africa, and 52 in India. Even raw wastewater from the listed plants
+couldn't make the water so dirty. So a plant is missing on the list, or its numbers are too low, or the dirt comes from something else.
 
 ## What you can ask
 
@@ -167,7 +168,7 @@ come out of plants. Look at the years, too: the plant can be better today, or wo
 | the same with your own samples, in mg/l | `rw.why((-33.794, 25.456), measured={"ammonium": 0.4})` |
 | the plants to look at first | `rw.worse("Italy", "phosphorus")` |
 | the same around a place | `rw.worse(near=(45.46, 9.19), within=100)` |
-| places that get worse without a listed plant | `rw.worse("India", by_plants=False)` |
+| places that get worse, and no listed plant explains it | `rw.worse("India", by_plants=False)` |
 | all this for a table of places | `rw.add(table)` |
 | to look for a station | `rw.stations("Yamuna")`, `rw.stations(country="Poland")` |
 | to look for a plant | `rw.plants("Okhla")`, `rw.plants(near=(52.2, 21.0))` |
@@ -209,7 +210,7 @@ gives you a point on the other one.
 | `dirtier_than` | of 100 stations in the world, how many are cleaner than the lower one |
 | `years`, `same_years` | when it was measured. If the two have no year in common, only a larger step counts |
 | `plants`, `people` | how many plants are in between, and how many people live there, side rivers included |
-| `largest_plant`, `km_to_plant` | the largest of them, and how far it is up the river from the lower station |
+| `largest_plant`, `km_to_plant` | the largest of them, and how far it is up the river from the lower station. 0 means right next to it |
 | `share_added` | of 100 litres at the lower station, how many come out of these plants on an average day |
 | `needed` | what the plants' water would have to hold to cause this, in mg/l. Raw wastewater has up to 75 of ammonium |
 | `sure` | how sure it is that the plants are the reason: `high`, `middle` or `low` |
@@ -235,15 +236,15 @@ counted how often, and took that away. What is left is due to the plants. Of 100
 
 | `sure` | of 100 litres in the river, the plants add | ammonium | phosphorus |
 |---|---|---|---|
-| `high` | 5 or more | 71 | 73 |
-| `middle` | 1 to 5 | 50 | 58 |
-| `low` | less than 1 | 38 | 51 |
+| `high` | 5 or more | 73 | 73 |
+| `middle` | 1 to 5 | 50 | 60 |
+| `low` | less than 1 | 35 | 52 |
 
 For BOD, nitrate and oxygen the plants explain less, so there the same water gives one grade lower. A `low` for these three is
 hardly better than chance.
 
-**It can't explain every dirty river.** Of the 1,222 stations among the dirtiest tenth for ammonium, 464 have no
-listed plant above, which is 38 of 100. The middle one of these has 46,000 people above. Either a plant is missing on the list, or
+**It can't explain every dirty river.** Of the 1,222 stations among the dirtiest tenth for ammonium, 448 have no
+listed plant above, which is 37 of 100. The middle one of these has 52,000 people above. Either a plant is missing on the list, or
 the people have none, or the dirt comes from something else.
 
 **The average flow is a model, and no measurement.** Its makers compared it with
@@ -294,7 +295,8 @@ Everywhere else, riverwhy tells what is above a place, but not how dirty it is. 
   "no listed plant" doesn't mean that there is none.
 - **Numbers of plants are partly estimates.** For many plants, HydroWASTE had to estimate the people or the water. The column
   `estimated` says which. Nobody lists where the pipe of each plant ends, so riverwhy takes the nearest river within 5 km. Next to
-  two rivers, that can be the wrong one.
+  two rivers, that can be the wrong one. A plant that the map puts up to 250 m below your place counts as above it,
+  because the samples show that this is often so.
 - **`share` counts water, not dirt.** A good plant gives clean water. And a river cleans itself on the way, so a plant 200 km up matters
   less than one 2 km up, but its water counts the same.
 - **The average day is a natural one,** of 1971 to 2000, before water is taken out for fields and towns. In a dry country the

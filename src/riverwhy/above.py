@@ -10,12 +10,19 @@ its own. gaugelink knows 109 of these places. Here a branch gets all that lies a
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
 
 from . import tables
+
+#: The list says where a plant stands, and not where its pipe ends. If the map puts a plant right below a station, the
+#: water at this station is clearly worse three times as often as usual. So the pipe often ends above it, and the plant
+#: counts. From 250 m on there's no such difference (see tools/README.md).
+BESIDE_KM = 0.25
+_AROUND_KM = 2.0  # in a straight line. Further away it's another river with an equally long way to the sea
+_LARGER = 2.0  # a plant on a river with more than so many times the water doesn't put it into this one
 
 
 @dataclass(frozen=True)
@@ -24,7 +31,8 @@ class Spot:
 
     ``km`` is the way along the river to its end on the map. ``along`` is where the place lies on
     its piece of river: 0 at the upper end, 1 at the lower. ``flow`` is the average water of the
-    piece in m³/s, ``drains`` the land above the place in km².
+    piece in m³/s, ``drains`` the land above the place in km². With ``lat`` and ``lon`` the plants
+    right next to the place count as well.
     """
 
     first: int
@@ -33,6 +41,8 @@ class Spot:
     along: float
     flow: float
     drains: float = float("nan")
+    lat: float = field(default=float("nan"), compare=False)
+    lon: float = field(default=float("nan"), compare=False)
 
     def has_above(self, first, km):
         """Whether something at ``km`` on the piece ``first`` lies above this place."""
@@ -67,11 +77,25 @@ def widest(found: list[tuple[Spot, float]]) -> list[Spot]:
     return [p for p, _ in found if not any(q.has_above(p.first, p.km) for q, _ in found)]
 
 
-def _rows(found: list[tuple[Spot, float]]) -> tuple[np.ndarray, np.ndarray]:
+def beside(spot: Spot) -> np.ndarray:
+    """The rows of the plants that the map puts right below a place."""
+    if not np.isfinite(spot.lat):
+        return np.array([], dtype=int)
+    table = tables.plants()
+    first, km, lat, lon, flow = (table[c].to_numpy() for c in ("first", "km", "lat", "lon", "flow"))
+    block = spot.first // tables.BLOCK * tables.BLOCK
+    a, b = np.searchsorted(first, [block, block + tables.BLOCK])
+    rows = a + np.flatnonzero((km[a:b] <= spot.km) & (km[a:b] > spot.km - BESIDE_KM))
+    away = 6371 * np.hypot(np.radians(lat[rows] - spot.lat), np.radians(lon[rows] - spot.lon) * np.cos(np.radians(spot.lat)))
+    return rows[(away <= _AROUND_KM) & (flow[rows] <= _LARGER * spot.flow) & ~spot.has_above(first[rows], km[rows])]
+
+
+def _rows(found: list[tuple[Spot, float]], with_beside: bool = True) -> tuple[np.ndarray, np.ndarray]:
     """The plants above some points as rows of the table, and the way up to each of them in km."""
     table = tables.plants()
     first, km = table["first"].to_numpy(), table["km"].to_numpy()
-    rows, ways = [], []
+    next_to_it = beside(found[0][0]) if with_beside else np.array([], dtype=int)
+    rows, ways = [next_to_it], [np.zeros(len(next_to_it))]
     for point, up in found:
         a, b = np.searchsorted(first, [point.first, max(point.last, point.first + 1)])
         above = np.arange(a, b)[point.has_above(first[a:b], km[a:b])]
@@ -93,9 +117,9 @@ def plants(spot: Spot) -> pd.DataFrame:
 
 
 def between(lower: Spot, upper: Spot) -> pd.DataFrame:
-    """The plants above the lower place that aren't above the upper one."""
+    """The plants above the lower place that aren't above the upper one. One right next to either of them counts."""
     table = plants(lower)
-    return table[~table.id.isin(plants(upper).id)]
+    return table[~table.id.isin(tables.plants().id.iloc[_rows(points(upper), with_beside=False)[0]])]
 
 
 def people(spot: Spot) -> float:

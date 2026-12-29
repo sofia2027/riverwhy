@@ -236,3 +236,16 @@ def test_alike_stations_come_from_the_shipped_table():
     assert few.of_100 > 25
     assert many.of_100 < 5
     assert min(few.stations, many.stations) >= 50
+
+
+def test_a_plant_right_next_to_the_place(river, monkeypatch):
+    """The station lies 200 m above the plant "Mid" on the map, and the plant is the largest one above it."""
+    moved = toy.stations().assign(lat=[50.0, 50.02, 50.2, 50.3])
+    moved.loc[1, ["km", "along"]] = [17.2, 0.28]
+    monkeypatch.setattr(tables, "stations", lambda: moved)
+    answer = rw.why("TOY:mid")
+    assert answer.plants.name.tolist() == ["Mid", "Source"]
+    assert answer.plants.km_up.tolist() == [0.0, 5.3]
+    text = str(answer)
+    assert "The largest is Mid: 30,000 people, right next to this place." in text
+    assert "the largest is Mid (30,000 people, right next to this place)" in text or "1 plant, Mid (30,000 people, right next to this place)" in text

@@ -75,7 +75,8 @@ class Why:
     share               of 100 litres in the river, how many come out of plants on an average day
     litres_per_person   the river's water on an average day for each person who lives above, or for each one on
                         the plants above if the list has more of them
-    plants              the plants above, the nearest first
+    plants              the plants above, the nearest first. ``km_up`` is the way along the river, and 0 for a plant
+                        right next to the place
     water               what was measured here, the worst first. ``limit`` is 1 where most samples had less than the lab
                         can measure. Then ``middle`` is that smallest amount
     stations            measured stations on the same river, above and below
@@ -183,7 +184,7 @@ class Why:
         if n:
             largest = self.plants.loc[self.plants.water_m3_per_day.idxmax()]
             lines.append(f"  {n:,} wastewater {_s(n, 'plant')} for {many(self.served)} people. On an average day {_of_100(self.share)} in the river {'comes' if self.share < 0.1 else 'come'} out of {'it' if n == 1 else 'them'}.")
-            lines.append(f"  {'It is' if n == 1 else 'The largest is'} {places.readable(largest['name'])}: {many(largest.people_served)} people, {distance(largest.km_up)} up the river.")
+            lines.append(f"  {'It is' if n == 1 else 'The largest is'} {places.readable(largest['name'])}: {many(largest.people_served)} people, {_way(largest.km_up, 'up the river')}.")
         else:
             lines.append("  No wastewater plant is listed there.")
         if self.without_plant and n:
@@ -223,7 +224,7 @@ class Why:
         n = len(s.plants)
         if n:
             largest = s.plants.loc[s.plants.m3.idxmax()]
-            lines.append(f"  In between, side rivers included: {n:,} {_s(n, 'plant')}, {'' if n == 1 else 'the largest is '}{places.readable(largest['name'])} ({many(largest.served)} people, {distance(largest.km_up + s.below_km)} up).{_live_there(s.people)}")
+            lines.append(f"  In between, side rivers included: {n:,} {_s(n, 'plant')}, {'' if n == 1 else 'the largest is '}{places.readable(largest['name'])} ({many(largest.served)} people, {_way(largest.km_up + s.below_km)}).{_live_there(s.people)}")
             if s.needed is not None:
                 weak, strong = reasons.RAW[s.substance]
                 hold = f"To cause this, {'its' if n == 1 else 'their'} water would have to hold {many(s.needed) if s.needed >= 10 else short(s.needed)} mg/l of {s.substance}"
@@ -296,6 +297,10 @@ def _dirtier(rank: float) -> str:
     n = int(round(rank))
     text = "one of the dirtiest of all stations" if n >= 100 else "one of the cleanest of all stations" if n <= 0 else f"dirtier than {n} of 100 stations"
     return f"{text:<35}"
+
+
+def _way(km: float, up: str = "up") -> str:
+    return f"{distance(km)} {up}" if km > 0 else "right next to this place"
 
 
 def _live_there(people: float) -> str:

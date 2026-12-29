@@ -106,3 +106,40 @@ def test_a_dry_river_is_all_wastewater(river):
 def test_a_branch_has_a_name(river):
     assert above.branch(Spot(**toy.spot("branch"))) == ("Branch", "Toy")
     assert above.branch(Spot(**toy.spot("mouth"))) is None
+
+
+# The map shows where a plant stands, and not where its pipe ends. So a plant that the map puts right below a place counts.
+# "Mid" comes to the river at km 17.0 and stands at 50.01, 10.0.
+
+def right_above_mid(km, piece="middle", **changes):
+    first, last, below, length, flow, _ = toy.PIECES[piece]
+    return Spot(**{**toy.spot(piece, 1 - (km - below) / length), "lat": 50.02, "lon": 10.0, **changes})
+
+
+@pytest.mark.parametrize("km, found", [(17.2, ["Mid", "Source"]), (17.3, ["Source"])])
+def test_a_plant_at_most_250_m_below_a_place_counts_as_above_it(river, km, found):
+    spot = right_above_mid(km)
+    assert above.plants(spot).name.tolist() == found
+    assert above.sums(spot).plants == len(found)
+    assert above.plants(spot).km_up.iloc[0] == (0 if "Mid" in found else pytest.approx(22.5 - km))
+
+
+def test_a_plant_far_away_with_the_same_way_to_the_sea_does_not_count(river):
+    assert above.plants(right_above_mid(17.2, lat=50.04)).name.tolist() == ["Source"]  # it stands 3.3 km from the place
+
+
+def test_a_stream_does_not_get_the_plant_of_the_large_river_next_to_it(river, monkeypatch):
+    """The brook joins the middle at km 20. A plant right below on the middle doesn't put its water into the brook."""
+    moved = toy.plants()
+    moved.loc[moved.name == "Mid", "km"] = 19.95
+    monkeypatch.setattr(above.tables, "plants", lambda: moved)
+    assert above.plants(right_above_mid(20.0, "brook")).empty
+    assert above.plants(right_above_mid(20.0, "source")).name.tolist() == ["Source"]
+    assert above.plants(right_above_mid(20.0, "brook", flow=3.0)).name.tolist() == ["Mid"]
+
+
+def test_between_two_places_it_counts_at_both_ends(river):
+    upper, lower = right_above_mid(17.2), Spot(**toy.spot("middle"))
+    assert above.between(lower, upper).name.tolist() == ["Mid 2", "Mid"]
+    top = Spot(**toy.spot("source"))
+    assert above.between(right_above_mid(17.2), top).name.tolist() == ["Mid"]

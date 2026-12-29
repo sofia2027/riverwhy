@@ -54,6 +54,10 @@ take their names as well, such as `python tools/people.py build africa europe`.
 - **Where does a plant's water go?** To the nearest piece of river, within 5 km. HydroWASTE has an outlet for each plant too, but
   with it the plants explain less of the ammonium at Europe's stations. Seven rules were compared. The outlet is only used for plants
   without a river within 5 km.
+- **Is a plant right next to a station above it or below?** The map often puts it a little below, and the pipe ends above. The samples show
+  it: at 22 pairs of stations, the only plant comes to the river at most 250 m below the lower station. At 7 of them, ammonium
+  is clearly higher there than at the upper one, and phosphorus at 8 of 29. Without a plant nearby it's 9 of 100 for both. From
+  250 m on, there's no difference. So a plant up to 250 m below a place counts as above it.
 - **Which people live above a place?** Each square of 1 km goes to its nearest piece of river, up to 1 km away, or three times
   the width of the land that belongs to that piece if this is more. The rest is coast, or land without a river.
 - **Which years?** Measured values since 2000, and only stations with at least 6 of them. The middle value stands for a station.

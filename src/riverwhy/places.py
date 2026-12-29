@@ -65,7 +65,7 @@ def find(place, *, area_km2: float | None = None) -> Place:
 
 def at_station(row: int) -> Place:
     s = tables.stations().loc[row]
-    spot = Spot(int(s["first"]), int(s["last"]), s.km, s.along, s.flow, s.drains)
+    spot = Spot(int(s["first"]), int(s["last"]), s.km, s.along, s.flow, s.drains, s.lat, s.lon)
     country = f", {s.country}" if isinstance(s.country, str) else ""
     return Place(readable(s["name"]) + country, s.lat, s.lon, spot, s.sure, s.km_to_river, row)
 
@@ -110,7 +110,7 @@ def on_rivers(lats: list, lons: list, areas: list | None = None, rivers: list | 
 def _on_piece(lat: float, lon: float, row, others: list[Nearby]) -> Place:
     first, last = int(row.branch_first), int(row.branch_last)
     # Where the point lies on its piece isn't known here, so half of the people on that piece count.
-    spot = Spot(first, last, float(row.km_to_mouth), 0.5, _flow(first, last), float(row.drains_km2))
+    spot = Spot(first, last, float(row.km_to_mouth), 0.5, _flow(first, last), float(row.drains_km2), lat, lon)
     larger = _larger(first, spot.flow, [r for r in others if r.km <= _MIXED_UP_KM]) if first != last else None  # a missing bit has nothing to compare
     return Place(f"{lat:g}, {lon:g}", lat, lon, spot, row.sure, float(row.km_to_river), why=row.why, larger=larger)
 
