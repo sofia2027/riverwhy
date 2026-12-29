@@ -13,7 +13,7 @@
 
 </div>
 
-![Map of the land above the Yamuna at Delhi, with its rivers and 57 wastewater plants.](https://raw.githubusercontent.com/sofia2027/riverwhy/main/docs/media/example.png)
+![Map of the land above the Yamuna at Delhi, with its rivers and 57 wastewater plants. Next to it a chart: the less river water for each person, the more stations are among the dirtiest.](https://raw.githubusercontent.com/sofia2027/riverwhy/main/docs/media/example.png)
 
 The Yamuna at Delhi is one of the dirtiest of 24,751 measured places on rivers. Why? 42 million people live on the
 land above it. The wastewater plants there serve only 14.7 million of them. And for so many people the river is small:
@@ -129,7 +129,7 @@ print(f"{place.per_day(9, flow=0.34) / 1e6:,.0f} million on that dry day")
 ```
 
 ```
-1,711 million pieces on an average day
+1,940 million pieces on an average day
 264 million on that dry day
 ```
 
@@ -197,7 +197,7 @@ gives you a point on the other one.
 | `place.water` | what was measured here, and how many of 100 stations are cleaner |
 | `place.stations` | the measured stations up and down the same river |
 | `place.reason` | `people`, `partly people`, `not people`, `nitrate`, `clean` or `not measured` |
-| `place.per_day(9)` | how much flows past in a day if a litre has 9 of it |
+| `place.per_day(9)` | how much flows past on an average day if a litre has 9 of it. `per_day(9, flow=0.34)` takes the flow of a day |
 | `place.notes` | what to be careful with |
 | `place.to_csv("plants.csv")` | saves the plants as a file that Excel opens |
 
@@ -221,7 +221,7 @@ gives you a point on the other one.
 |---|---|
 | `sure`, `why_sure` | how sure it is that this is the river of the place, and how it was found, or why there is none |
 | `km_to_river` | how far away that river is |
-| `land_km2`, `flow_m3s` | the land above, and the average flow |
+| `land_km2`, `flow_m3s` | the land above, and the river's average flow without the plants' water |
 | `people`, `litres_per_person` | the people who live above, and the river water for each of them per day |
 | `plants`, `people_served` | the plants above, and the people on them |
 | `share` | of 100 litres in the river, how many come out of plants on an average day |

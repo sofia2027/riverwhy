@@ -122,7 +122,7 @@ def yamuna(folder: Path) -> None:
     def on_map(lat, lon):
         return gpd.GeoSeries.from_xy(np.atleast_1d(lon), np.atleast_1d(lat), crs="EPSG:4326").to_crs(CRS)
 
-    left, bottom, right, top = area.bounds
+    left, bottom, _, top = area.bounds
     x0, y0, high = 90, 236, 1110
     scale = high / (top - bottom)  # pixels per metre
     page = Page(2000, 1500)
@@ -181,7 +181,7 @@ def yamuna(folder: Path) -> None:
     rows = [(f"{ammonium.middle:.0f} mg/l", "of ammonium, a sign of wastewater.", f"{int(ammonium.dirtier_than)} of 100 measured stations have less."),
             (f"{place.people / 1e6:.0f} million", "people live on the land above it.", f"{place.without_plant / 1e6:.0f} million of them aren't on a listed plant."),
             (f"{len(plants)} plants", f"are listed above it, for {plants.people_served.sum() / 1e6:.1f} million people.", f"{place.share:.0f} of 100 litres here come out of them."),
-            (f"{round(place.litres_per_person, -1):.0f} litres", "of river water a day for each person,", "on an average day. Dry days have less.")]
+            (f"{round(place.litres_per_person, -1):.0f} litres", "of river water for each person above,", "on an average day. Dry days have less.")]
     for i, (big, one, two) in enumerate(rows):
         y = y0 + 84 + i * 108
         page.write(x, y, big, 56, YELLOW, TITLE)
@@ -205,6 +205,7 @@ def yamuna(folder: Path) -> None:
     end = y + 128 + 5 * 50 + 24
     page.ax.plot([bars + 10 * unit] * 2, [y + 104, end], color=WHITE, lw=1.4, ls=(0, (4, 3)), zorder=12)
     page.write(bars + 10 * unit, end + 26, "10 is normal", 26, MUTED, ha="center")
+    page.write(x, end + 26, "Colours as on the map", 26, MUTED)
 
     page.ax.plot([x, x + wide - 88], [end + 58] * 2, color=EDGE, lw=1.4, zorder=9)
     assert place.reason == "people"

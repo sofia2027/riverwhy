@@ -23,7 +23,7 @@ from gaugelink import rivers
 sys.path[:0] = [str(Path(__file__).parents[1] / "src"), str(Path(__file__).parent)]
 from pack import REGIONS, stems  # noqa: E402
 
-from riverwhy import above, reasons, tables  # noqa: E402
+from riverwhy import reasons, tables  # noqa: E402
 
 NEAR = 0.5  # km from a station to another stream. Further away it's often a wrong one as well
 BONUS = 0.12  # gaugelink prefers larger rivers by this much, in km

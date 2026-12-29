@@ -86,4 +86,4 @@ if __name__ == "__main__":
     table = pd.concat(parts, ignore_index=True)
     table = table.assign(km=table.km.round(2)).sort_values(["down", "substance"])[["up", "down", "km", "substance", "same_years", "from", "to", "samples_up", "samples_down", "middle_up", "middle_down"]]
     (tables.DATA / "pairs.csv.xz").write_bytes(lzma.compress(table.to_csv(index=False, lineterminator="\n").encode(), preset=9 | lzma.PRESET_EXTREME))
-    print(f"pairs.csv.xz: {len(table):,} rows, {table.groupby(["substance", "same_years"]).size().to_dict()}")
+    print(f"pairs.csv.xz: {len(table):,} rows, {table.groupby(['substance', 'same_years']).size().to_dict()}")

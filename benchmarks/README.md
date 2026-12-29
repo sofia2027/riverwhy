@@ -13,8 +13,8 @@ Repeat all of it: `python benchmarks/what_explains.py`. It needs only the librar
 
 ## 1. Are rivers with many people and little water dirty?
 
-For each of 17,347 stations in 41 countries, the average flow of the river was divided by the people who live above. Of
-100 stations in each row, this many are dirty:
+For each of 17,347 stations in 41 countries, the average flow of the river, with the plants' water in it, was divided by the people
+who live above. If more people are on the plants above, their number was taken. Of 100 stations in each row, this many are dirty:
 
 | litres of river water for each person above, per day | ammonium | phosphorus | BOD | oxygen | nitrate |
 |---|---|---|---|---|---|

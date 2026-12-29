@@ -207,9 +207,18 @@ def test_a_measured_flow_does_not_fit_a_branch(river, monkeypatch):
 
 def test_what_flows_past_in_a_day(river):
     a = rw.why("TOY:mid")
-    assert a.per_day(3) == pytest.approx(3 * 1000 * 6.0 * 86400)  # particles per litre to particles per day
-    assert a.per_day(0.5, "mg") == pytest.approx(0.5 * 6.0 * 86.4)  # mg per litre to kg per day
-    assert a.per_day(0.5, "mg", flow=1.0) == pytest.approx(0.5 * 86.4)
+    river_and_plants = 6.0 + 9547.2 / 86400  # m³/s, the same water as in share and litres_per_person
+    assert a.per_day(3) == pytest.approx(3 * 1000 * river_and_plants * 86400)  # particles per litre to particles per day
+    assert a.per_day(0.5, "mg") == pytest.approx(0.5 * river_and_plants * 86.4)  # mg per litre to kg per day
+    assert a.per_day(0.5, "mg", flow=1.0) == pytest.approx(0.5 * 86.4)  # a measured flow has the plants' water in it
+
+
+def test_numbers_print_as_plain_numbers(river):
+    """And not as np.float64(6.0)."""
+    a = rw.why("TOY:mid", flow=0.5)
+    decimals = [a.lat, a.lon, a.km_to_river, a.land_km2, a.flow, a.share, a.litres_per_person, a.share_that_day, a.share_on(2), a.per_day(3)]
+    assert [type(x) for x in decimals] == [float] * 10
+    assert [type(x) for x in (a.people, a.served, a.without_plant)] == [int] * 3
 
 
 def test_notes_say_what_to_be_careful_with(river):

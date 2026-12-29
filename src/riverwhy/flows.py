@@ -10,7 +10,7 @@ import pandas as pd
 
 def read(flow) -> float | pd.Series:
     """A flow in m³/s: a number, a pandas Series with one value per day, or a record of regauge."""
-    if hasattr(flow, "days") and isinstance(getattr(flow, "days"), pd.DataFrame):
+    if hasattr(flow, "days") and isinstance(flow.days, pd.DataFrame):
         flow = flow.days["flow"]
     if isinstance(flow, pd.Series):
         flow = flow.astype(float)

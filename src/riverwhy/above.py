@@ -198,4 +198,4 @@ def sums(spot: Spot) -> Sums:
     (rows, _), wide = _rows(found), widest(found)
     table = tables.plants()
     served, m3 = table.served.to_numpy()[rows].sum(), table.m3.to_numpy()[rows].sum()
-    return Sums(len(rows), float(served), float(m3), _people(wide), float(sum(point.flow for point in wide)))
+    return Sums(len(rows), float(served), float(m3), float(_people(wide)), float(sum(point.flow for point in wide)))

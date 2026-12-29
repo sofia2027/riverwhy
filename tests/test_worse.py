@@ -151,3 +151,11 @@ def test_the_sources_are_named():
     text = rw.citation()
     assert all(word in text for word in ("riverwhy", "HydroWASTE", "GRQA", "GHSL", "HydroRIVERS", "10.5194/essd-14-559-2022", "10.5194/essd-13-5483-2021"))
     assert "This product riverwhy incorporates data from the HydroSHEDS version 1 database which is © World Wildlife Fund, Inc." in text  # its licence asks for it
+
+
+def test_a_table_counts_the_people_on_plants_too(river, monkeypatch):
+    """Nobody lives above, but the plants clean the water of 37,000 people from another valley."""
+    monkeypatch.setattr(tables, "people", lambda block: toy.people() * 0)
+    row = rw.add(pd.DataFrame({"station": ["TOY:mid"]})).iloc[0]
+    assert (row.people, row.people_served) == (0, 37_000)
+    assert row.litres_per_person == round(rw.why("TOY:mid").litres_per_person)

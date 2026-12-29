@@ -67,8 +67,8 @@ class Why:
 
     name, lat, lon      the place, and how sure it is that this is its river (``sure``: high, middle, low)
     larger_river        the nearest point of a much larger river next to it, or None. You may have meant that one
-    land_km2, flow      the land above it, and the average flow in m³/s. On a branch such as the Waal the flow is
-                        None, because the map doesn't say how the water divides
+    land_km2, flow      the land above it, and the river's average flow in m³/s without the plants' water. On a branch
+                        such as the Waal the flow is None, because the map doesn't say how the water divides
     people              how many people live above it
     served              how many people the plants above it serve, as HydroWASTE lists them
     without_plant       the people above who aren't on a listed plant, or None if the list has too few people for a plant
@@ -87,11 +87,11 @@ class Why:
 
     def __init__(self, place: places.Place, water: pd.DataFrame, flow=None, when: str | None = None):
         self._place, self._when = place, when
-        self.name, self.lat, self.lon, self.sure, self.km_to_river = place.name, place.lat, place.lon, place.sure, place.km_to_river
+        self.name, self.sure = place.name, place.sure
+        self.lat, self.lon, self.km_to_river, self.land_km2 = (float(x) for x in (place.lat, place.lon, place.km_to_river, place.spot.drains))
         self.larger_river = None if place.larger is None else (round(place.larger.lat, 4), round(place.larger.lon, 4))
         sums = self._sums = above.sums(place.spot)
-        self.land_km2, self.flow = place.spot.drains, sums.flow
-        self.people, self.served = int(round(sums.people)), int(round(sums.served))
+        self.flow, self.people, self.served = sums.flow, int(round(sums.people)), int(round(sums.served))
         self.share, self.litres_per_person = 100 * sums.share, sums.litres_per_person
         self.water = water.sort_values("dirtier_than", ascending=False, kind="stable").reset_index(drop=True)
         found = above.plants(place.spot)
@@ -126,7 +126,7 @@ class Why:
 
         per_litre    such as 3 pieces of plastic per litre: the answer is pieces per day
         unit         with "mg" or "µg" the answer is in kg per day
-        flow         the flow of the day in m³/s. Without it, the average one
+        flow         the flow of the day in m³/s, measured at this place. Without it, the average one and the plants' water
         """
         kg = {None: 1.0, "mg": 1e-6, "µg": 1e-9, "ug": 1e-9}
         if unit not in kg:
@@ -134,7 +134,7 @@ class Why:
         if flow is None:
             if self._branch:
                 raise ValueError(f"The average flow of the {self._branch[0]} alone isn't on the map. Please give it with flow=, in m³/s.")
-            flow = self.flow
+            flow = self._sums.flow + self._sums.waste
         return per_litre * 1000 * 86400 * flows.read(flow) * kg[unit]
 
     @property
