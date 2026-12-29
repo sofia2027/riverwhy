@@ -84,12 +84,16 @@ def plants(data: Path, hydrowaste: str) -> None:
     spot = found.reindex(waste.index)
     guess = [", ".join(n for n, g in zip(("people", "water", "level"), row) if g) for row in zip(waste.QUAL_POP >= 3, waste.QUAL_WASTE == 4, waste.QUAL_LEVEL == 2)]
     table = pd.DataFrame({
-        "id": waste.index, "name": tidy(waste.WWTP_NAME), "country": waste.COUNTRY.replace(CODES),
+        "id": waste.index, "name": tidy(waste.WWTP_NAME).mask(waste.COUNTRY == "China", "a plant in " + tidy(waste.WWTP_NAME)),  # China's names are provinces
+        "country": waste.COUNTRY.replace(CODES),
         "lat": waste.LAT_WWTP.round(4), "lon": waste.LON_WWTP.round(4), "runs": (~waste.STATUS.isin(NOT_RUNNING)).astype(int), "status": waste.STATUS.where(waste.STATUS != "Not Reported"),
         "served": waste.POP_SERVED.round().astype(int), "m3": waste.WASTE_DIS.round(1), "level": waste.LEVEL.map(LEVELS), "guess": guess, "sea": waste.COAST_10KM.fillna(0).astype(int),
         "km_to_river": spot.km.round(2), "first": spot["first"].fillna(-1).astype(int), "km": spot.km_to_mouth.round(2), "flow": spot.flow.round(3),
     })
     write(table.sort_values(["first", "km", "id"]), "plants.csv.xz")
+
+
+NO_NAME = ["see nametext", "no international name"]  # what Waterbase has where a name is missing
 
 
 def tidy(names: pd.Series) -> pd.Series:
@@ -146,7 +150,7 @@ def stations(data: Path) -> None:
     row = pd.Series(range(len(world)), world.index)
     stem = pd.concat([stems(data, region) for region in world.region.unique()])[world.branch_first.astype(int)].to_numpy()
     table = pd.DataFrame({
-        "id": world.index, "name": tidy(world.station_name), "country": world.country.replace(CODES), "lat": world.latitude.round(5), "lon": world.longitude.round(5),
+        "id": world.index, "name": tidy(world.station_name).mask(world.station_name.str.casefold().isin(NO_NAME), ""), "country": world.country.replace(CODES), "lat": world.latitude.round(5), "lon": world.longitude.round(5),
         "sure": world["sure"], "site": pd.factorize(world.region + " " + world.site.astype(str))[0], "km_to_river": world.km_to_river.round(2), "first": world.branch_first.astype(int), "last": world.branch_last.astype(int), "km": world.km_to_mouth.round(2),
         "along": world.along.round(3), "flow": world.flow.round(3), "drains": world.drains_km2.round(1),
         "stem": stem, "river": rivers_in(tidy(world.station_name), world.country.replace(CODES)),

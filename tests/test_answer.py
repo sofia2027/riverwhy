@@ -1,5 +1,6 @@
 """why(): the facts about a place, and the words around them. All numbers follow from toy.py."""
 
+import numpy as np
 import pandas as pd
 import pytest
 import toy
@@ -182,6 +183,8 @@ def test_a_measured_flow_does_not_fit_a_branch(river, monkeypatch):
     monkeypatch.setattr(tables, "stations", lambda: branch)
     a = rw.why("TOY:side")
     assert any("Branch" in n and "Toy" in n for n in a.notes)
+    assert a.flow is None  # the map doesn't say how the water divides
+    assert np.isnan(rw.add(pd.DataFrame({"station": ["TOY:mid"]})).flow_m3s[0])
     with pytest.raises(ValueError, match="Branch"):
         a.share_on(2.0)
 

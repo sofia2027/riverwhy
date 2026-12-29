@@ -67,7 +67,8 @@ class Why:
 
     name, lat, lon      the place, and how sure it is that this is its river (``sure``: high, middle, low)
     larger_river        words about a much larger river next to it, or "". You may have meant that one
-    land_km2, flow      the land above it, and the average flow in m³/s
+    land_km2, flow      the land above it, and the average flow in m³/s. On a branch such as the Waal the flow is
+                        None, because the map doesn't say how the water divides
     people              how many people live above it
     served              how many people the plants above it serve, as HydroWASTE lists them
     without_plant       the people above who aren't on a listed plant, or None if the list has too few people for a plant
@@ -99,6 +100,8 @@ class Why:
         self.without_plant = None if self._odd else max(self.people - self.served, 0)
         self.reason, self._alike = reasons.judge(self.water, self.litres_per_person)
         self._branch = above.branch(place.spot)
+        if self._branch:
+            self.flow = None
         self.flow_that_day = flow
         self.share_that_day = None if flow is None or self._branch else self.share_on(flow)
 

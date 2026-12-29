@@ -21,6 +21,14 @@ def test_closed_and_planned_plants_do_not_count():
     assert len(everything) - everything.runs.sum() == 1_682
 
 
+def test_names_are_names():
+    """Two sources write a placeholder where a name is missing, and in China the list only has the province."""
+    names = tables.stations().name.str.casefold()
+    assert not names.isin(["see nametext", "no international name", "nan", "none"]).any()
+    china = tables.all_plants().query("country == 'China'").name
+    assert china.str.startswith("a plant in ").all()
+
+
 def test_every_measured_value_belongs_to_a_station():
     stations, values = tables.stations(), tables.values()
     assert values.station.isin(stations.index).all()

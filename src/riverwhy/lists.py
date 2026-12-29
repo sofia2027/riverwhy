@@ -72,7 +72,8 @@ def add(table: pd.DataFrame) -> pd.DataFrame:
     columns ``river`` and ``area_km2``, they help to find the right river. New columns:
 
     sure, km_to_river           how sure it is that this is the river of the place, and how far away it is
-    land_km2, flow_m3s          the land above it, and the average flow
+    land_km2, flow_m3s          the land above it, and the average flow. Where a river divides, the map doesn't
+                                say how much water each branch gets, so there it's empty
     people                      the people who live above
     plants, people_served       the wastewater plants above, and the people they serve
     share                       of 100 litres in the river, how many come out of plants on an average day
@@ -102,6 +103,6 @@ def _row(place: places.Place | PlaceError) -> dict:
         return {name: np.nan for name in ADDS} | {"sure": "none", "why_sure": str(place)}
     s = above.sums(place.spot)
     return {
-        "sure": place.sure, "km_to_river": round(place.km_to_river, 2), "land_km2": round(place.spot.drains, 1), "flow_m3s": round(s.flow, 3), "people": round(s.people),
+        "sure": place.sure, "km_to_river": round(place.km_to_river, 2), "land_km2": round(place.spot.drains, 1), "flow_m3s": np.nan if above.branch(place.spot) else round(s.flow, 3), "people": round(s.people),
         "plants": s.plants, "people_served": round(s.served), "share": round(100 * s.share, 1), "litres_per_person": round(s.litres_per_person) if s.people else float("inf"), "why_sure": place.why,
     }
