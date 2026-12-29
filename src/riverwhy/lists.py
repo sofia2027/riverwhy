@@ -23,7 +23,8 @@ def worse(country: str | None = None, substance: str = "ammonium", *, near=None,
 
     above, below          their middle values in mg/l, and ``times`` how many times worse the lower one is
     same_years            True if both are from the same ``years``. If not, only larger steps count
-    plants                how many plants are in between, side rivers included, with the ``largest_plant``
+    plants                how many plants are in between, side rivers included, with the ``largest_plant``,
+                          the people it serves and the water that comes out of it
     share_added           of 100 litres in the river below, how many come out of these plants on an average day
     needed                what the plants' water would have to hold to cause this, in mg/l. Raw wastewater
                           holds up to 75 of ammonium, 25 of phosphorus and 560 of BOD, so more can't be
@@ -55,12 +56,12 @@ def worse(country: str | None = None, substance: str = "ammonium", *, near=None,
         rows.append({
             "country": t.country, "substance": substance, "station_above": s.id, "name_above": s["name"], "station_below": t.id, "name_below": t["name"], "lat": t.lat, "lon": t.lon,
             "km": p["km"], "above": p["middle_up"], "below": p["middle_down"], "times": round(p["times"], 1), "dirtier_than": round(p["dirtier_than"], 1), "years": reasons.years(p["from"], p["to"]), "same_years": bool(p["same_years"]),
-            "plants": len(between), "largest_plant": "" if largest is None else largest["name"] or "Name not available", "people_served": 0 if largest is None else int(largest.served),
+            "plants": len(between), "largest_plant": "" if largest is None else largest["name"] or "Name not available", "people_served": 0 if largest is None else int(largest.served), "m3_per_day": 0 if largest is None else round(largest.m3),
             "treatment": None if largest is None else tables.LEVELS.get(largest.level), "share_added": round(100 * part, 1), "needed": np.nan if needed is None else round(needed, 1),
-            "sure": reasons.how_sure(substance, part), "people": round(max(above.people(down) - above.people(up), 0)),
+            "sure": reasons.how_sure(substance, part) if by_plants else "none", "people": round(max(above.people(down) - above.people(up), 0)),
         })
-    columns = ["country", "substance", "station_above", "name_above", "station_below", "name_below", "lat", "lon", "km", "above", "below", "times", "dirtier_than", "years", "same_years", "plants", "largest_plant", "people_served", "treatment", "share_added", "needed", "sure", "people"]
-    table = pd.DataFrame(rows, columns=columns).sort_values("times", ascending=False, kind="stable")
+    columns = ["country", "substance", "station_above", "name_above", "station_below", "name_below", "lat", "lon", "km", "above", "below", "times", "dirtier_than", "years", "same_years", "plants", "largest_plant", "people_served", "m3_per_day", "treatment", "share_added", "needed", "sure", "people"]
+    table = pd.DataFrame(rows, columns=columns).drop_duplicates(["station_above", "km", "above", "below"]).sort_values("times", ascending=False, kind="stable")
     return table.sort_values("sure", key=lambda s: s.map({"high": 0, "middle": 1, "low": 2}), kind="stable", ignore_index=True) if by_plants else table.reset_index(drop=True)
 
 
